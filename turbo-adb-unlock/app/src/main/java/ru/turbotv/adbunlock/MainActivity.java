@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo ADB Manager • v0.7 — управление пультом",14,SOFT,false);
+        TextView subtitle=label("Turbo ADB Manager • v0.8 — проверка собственного root",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
         button(content,"Выключить ADB 5555",()->confirmPort(false),false);
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
+        button(content,"Проверить запуск собственного root",()->probeIndependentRoot(),false);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
         button(content,"Открыть настройки разработчика",()->settings(),false);
         LinearLayout notes=panel();add(content,notes,20);
@@ -370,6 +371,30 @@ public class MainActivity extends Activity {
                     +(command.output.isEmpty()?"":"\n"+command.output)
                     +"\nЭто проверка TCP-порта, а не полной ADB-авторизации.");
             });
+        }).start();
+    }
+    private void probeIndependentRoot(){
+        result.setText("Проверяем возможность запуска собственной службы без изменений прошивки...");
+        new Thread(()->{
+            CommandResult direct=executeSu("id");
+            StringBuilder out=new StringBuilder();
+            boolean directRoot=direct.code==0 && direct.output.contains("uid=0");
+            out.append("Root напрямую из APK: ")
+               .append(directRoot?"доступен":"нет доступа")
+               .append("\\n").append(direct.output).append("\\n\\n");
+            if(canManagePort()){
+                // Read-only diagnostics executed through the existing, user-authorized Shizuku service.
+                CommandResult sys=shizukuCommand(
+                    "id; getprop ro.secure; getprop ro.debuggable; getprop ro.adb.secure; getprop service.adb.tcp.port; " +
+                    "command -v su || true; command -v magisk || true");
+                out.append("Штатные параметры системы (без изменения):\\n")
+                   .append(sys.output.isEmpty()?"Нет ответа":sys.output)
+                   .append("\\nКод команды: ").append(sys.code);
+            } else {
+                out.append("Shizuku не подключён с root. Доступна только проверка напрямую.");
+            }
+            out.append("\\n\\nНаличие root внутри Shizuku не делает другие APK root-приложениями.");
+            handler.post(()->result.setText(out.toString()));
         }).start();
     }
     private void checkRoot(){
