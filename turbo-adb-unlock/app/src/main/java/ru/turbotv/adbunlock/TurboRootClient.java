@@ -17,6 +17,8 @@ public final class TurboRootClient {
             socket.connect(new LocalSocketAddress(TurboRootService.SOCKET_NAME,
                  LocalSocketAddress.Namespace.ABSTRACT));
             socket.setSoTimeout(10000);
+            android.net.Credentials peer=socket.getPeerCredentials();
+            if(peer==null||peer.getUid()!=0)return "REJECTED: service is not root";
             BufferedWriter output=new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
             BufferedReader input=new BufferedReader(new InputStreamReader(socket.getInputStream()));
             output.write(command);output.newLine();output.flush();
