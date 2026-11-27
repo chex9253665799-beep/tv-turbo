@@ -1,6 +1,8 @@
 package ru.turbotv.adbunlock;
 
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import rikka.shizuku.Shizuku;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
@@ -21,7 +23,18 @@ import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final int BACK=0xff0B1020, PANEL=0xff192441, WHITE=0xffF5F8FF, SOFT=0xffA6B7DA;
-    private TextView result, state, rootState;
+    private TextView result, state, rootState, shizukuState;
+    private final Shizuku.OnBinderReceivedListener binderReceived = () -> updateShizukuStatus();
+    private final Shizuku.OnBinderDeadListener binderDead = () -> updateShizukuStatus();
+    private final Shizuku.OnRequestPermissionResultListener permissionResult =
+        (requestCode, grantResult) -> {
+            if(requestCode == 701) {
+                updateShizukuStatus();
+                result.setText(grantResult == PackageManager.PERMISSION_GRANTED
+                    ? "Shizuku разрешён. Проверка UID покажет доступные системные полномочия."
+                    : "Разрешение Shizuku отклонено. Системные настройки не изменены.");
+            }
+        };
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override public void onCreate(Bundle b) {
@@ -46,6 +59,11 @@ public class MainActivity extends Activity {
         add(box,state,14);
         rootState=label("Root — не проверен",16,SOFT,false);
         add(box,rootState,12);
+        shizukuState=label("Shizuku — проверка не выполнена",16,SOFT,false);
+        add(box,shizukuState,12);
+        button(content,"Проверить Shizuku",()->updateShizukuStatus(),false);
+        button(content,"Запросить разрешение Shizuku",()->requestShizuku(),true);
+        button(content,"Проверить уровень полномочий Shizuku",()->checkShizukuUid(),false);
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
@@ -59,6 +77,13 @@ public class MainActivity extends Activity {
         add(out,label("Результат",18,WHITE,true),0);
         result=label("Готово к проверке.",14,SOFT,false);add(out,result,10);
         setContentView(scroll);
+        try {
+            Shizuku.addBinderReceivedListenerSticky(binderReceived);
+            Shizuku.addBinderDeadListener(binderDead);
+            Shizuku.addRequestPermissionResultListener(permissionResult);
+        } catch(Throwable error) {
+            result.setText("Shizuku API пока недоступен: "+error.getClass().getSimpleName());
+        }
     }
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
@@ -142,6 +167,64 @@ public class MainActivity extends Activity {
             info.append("Сборка: ").append(android.os.Build.DISPLAY).append("\n");
             handler.post(()->result.setText(info.toString()));
         }).start();
+    }
+    private void updateShizukuStatus(){
+        if(shizukuState==null)return;
+        try {
+            if(!Shizuku.pingBinder()){
+                shizukuState.setText("Shizuku — служба не подключена");
+                return;
+            }
+            boolean granted=Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED;
+            shizukuState.setText(granted?"Shizuku — подключён, разрешение есть":"Shizuku — запущен, требуется разрешение");
+        }catch(Throwable t){
+            shizukuState.setText("Shizuku — ошибка проверки: "+t.getClass().getSimpleName());
+        }
+    }
+    private void requestShizuku(){
+        try {
+            if(!Shizuku.pingBinder()){
+                result.setText("Shizuku не подключён. Откройте Shizuku и проверьте его статус.");
+                return;
+            }
+            if(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED){
+                result.setText("Разрешение Shizuku уже предоставлено.");
+                updateShizukuStatus();
+                return;
+            }
+            Shizuku.requestPermission(701);
+            result.setText("Ожидание ответа в Shizuku...");
+        }catch(Throwable t){
+            result.setText("Ошибка запроса Shizuku: "+t.getClass().getSimpleName()+" "+t.getMessage());
+        }
+    }
+    private void checkShizukuUid(){
+        try {
+            if(!Shizuku.pingBinder()){
+                result.setText("Служба Shizuku недоступна.");
+                return;
+            }
+            if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){
+                result.setText("Сначала предоставьте разрешение Shizuku.");
+                return;
+            }
+            int uid=Shizuku.getUid();
+            String context=Shizuku.getSELinuxContext();
+            result.setText("Shizuku UID: "+uid+
+                (uid==0?" (root)":uid==2000?" (shell/ADB)":" (другой пользователь)")+
+                "\nSELinux: "+context+
+                "\nЭто диагностика. Разрешение Shizuku не открывает автоматически ADB-порт 5555.");
+        }catch(Throwable t){
+            result.setText("Ошибка Shizuku: "+t.getClass().getSimpleName()+" "+t.getMessage());
+        }
+    }
+    @Override protected void onDestroy(){
+        try{
+            Shizuku.removeBinderReceivedListener(binderReceived);
+            Shizuku.removeBinderDeadListener(binderDead);
+            Shizuku.removeRequestPermissionResultListener(permissionResult);
+        }catch(Throwable ignored){}
+        super.onDestroy();
     }
     private void checkRoot(){
         result.setText("Проверка root...");
