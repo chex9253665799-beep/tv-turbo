@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Диагностика ADB для Android TV • v0.1",14,SOFT,false);
+        TextView subtitle=label("Диагностика ADB для Android TV • v0.5",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -255,10 +255,24 @@ public class MainActivity extends Activity {
                 "newProcess",String[].class,String[].class,String.class);
             method.setAccessible(true);
             process=(Process)method.invoke(null,new String[]{"/system/bin/sh","-c",script},null,null);
-            if(!process.waitFor(12,TimeUnit.SECONDS)){
-                process.destroyForcibly();
-                return new CommandResult(-1,"Превышено время ожидания команды.");
+
+            // The Shizuku remote Process implementation may not support
+            // Process.waitFor(timeout, unit) consistently. Poll exitValue instead.
+            Integer exitCode=null;
+            long deadline=android.os.SystemClock.elapsedRealtime()+9000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                try{
+                    exitCode=process.exitValue();
+                    break;
+                }catch(IllegalThreadStateException | IllegalArgumentException stillRunning){
+                    Thread.sleep(200);
+                }
             }
+            if(exitCode==null){
+                return new CommandResult(-2,
+                    "Команда не сообщила о завершении за 9 секунд; состояние проверяется отдельно по TCP.");
+            }
+
             StringBuilder out=new StringBuilder();
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream()))){
                 String line;
@@ -268,12 +282,16 @@ public class MainActivity extends Activity {
                 String line;
                 while((line=reader.readLine())!=null&&out.length()<1200)out.append(line).append('\n');
             }
-            return new CommandResult(process.exitValue(),out.toString().trim());
+            return new CommandResult(exitCode,out.toString().trim());
         }catch(Exception e){
             Throwable why=(e instanceof java.lang.reflect.InvocationTargetException)
                 ?((java.lang.reflect.InvocationTargetException)e).getTargetException():e;
             return new CommandResult(-1,why.getClass().getSimpleName()+": "+why.getMessage());
-        }finally {if(process!=null)process.destroy();}
+        }finally {
+            if(process!=null){
+                try{ process.destroy(); }catch(Exception ignored){}
+            }
+        }
     }
     private void managePort(boolean enable){
         result.setText(enable?"Пытаемся включить ADB...":"Пытаемся отключить ADB...");
