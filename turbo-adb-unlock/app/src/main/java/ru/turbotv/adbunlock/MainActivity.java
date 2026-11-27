@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo ADB Manager • v0.8 — проверка собственного root",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v0.9 — свой процесс",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
         button(content,"Проверить запуск собственного root",()->probeIndependentRoot(),false);
+        button(content,"Запустить собственный root-процесс",()->startOwnRootProbe(),true);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
         button(content,"Открыть настройки разработчика",()->settings(),false);
         LinearLayout notes=panel();add(content,notes,20);
@@ -371,6 +372,28 @@ public class MainActivity extends Activity {
                     +(command.output.isEmpty()?"":"\n"+command.output)
                     +"\nЭто проверка TCP-порта, а не полной ADB-авторизации.");
             });
+        }).start();
+    }
+    private void startOwnRootProbe(){
+        if(!canManagePort()){
+            result.setText("Первый запуск нашего процесса требует уже разрешённого root: Shizuku UID 0. Без первичной авторизации обычный APK не может стать root.");
+            return;
+        }
+        result.setText("Пробуем запустить отдельный процесс Turbo через Android app_process...");
+        new Thread(()->{
+            String apk=getApplicationInfo().sourceDir;
+            String safeApk="'"+apk.replace("'","'\\''")+"'";
+            String command="CLASSPATH="+safeApk+" /system/bin/app_process /system/bin ru.turbotv.adbunlock.RootProbe";
+            CommandResult cr=shizukuCommand(command);
+            boolean success=cr.code==0 && cr.output.contains("TURBO_ROOT_PROBE_V1")
+                && cr.output.contains("root=true") && cr.output.contains("probe_complete");
+            String info=(success
+                ?"УСПЕХ: отдельный процесс нашего APK действительно запустился с UID 0."
+                :"Собственный процесс пока не подтверждён.")
+                +"\\nКод завершения: "+cr.code+"\\n"
+                +(cr.output.isEmpty()?"Ответа нет":cr.output)
+                +"\\n\\nЭто разовая проверка через существующий Shizuku. Автозапуск после перезагрузки пока не реализован.";
+            handler.post(()->result.setText(info));
         }).start();
     }
     private void probeIndependentRoot(){
