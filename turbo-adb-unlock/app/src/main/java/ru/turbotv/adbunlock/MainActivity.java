@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.2 — исправление связи",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.3 — служба v2",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
             boolean show=advanced.getVisibility()!=View.VISIBLE;
             advanced.setVisibility(show?View.VISIBLE:View.GONE);
             result.setText(show?"Открыты дополнительные настройки. Используйте стрелки вниз.":"Дополнительные настройки скрыты.");
+            if(show){advanced.post(()->advanced.requestFocus());}
         },false);
         add(content,advanced,0);
         button(advanced,"Статус Shizuku",()->updateShizukuStatus(),false);
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
             TextView first=remoteButtons.get(0);
             scroll.post(()->first.requestFocus());
         }
+        turboServiceStatus();
         try {
             Shizuku.addBinderReceivedListenerSticky(binderReceived);
             Shizuku.addBinderDeadListener(binderDead);
@@ -416,7 +418,7 @@ public class MainActivity extends Activity {
         result.setText("Проверяем собственную службу...");
         new Thread(()->{
             String old=TurboRootClient.call("STATUS");
-            if(old.contains("uid=0")){
+            if(old.contains("protocol=2") && old.contains("uid=0")){
                 handler.post(()->result.setText("Собственная Turbo Root Service уже работает.\\n"+old));
                 return;
             }
@@ -437,7 +439,7 @@ public class MainActivity extends Activity {
             for(int i=0;i<10;i++){
                 try{Thread.sleep(250);}catch(InterruptedException ignored){}
                 status=TurboRootClient.call("STATUS");
-                if(status.contains("uid=0"))break;
+                if(status.contains("protocol=2") && status.contains("uid=0"))break;
             }
             final String response="Служба: "+status+"\\nЗапуск: "+started.code+" "+started.output+
                  "\\nShizuku нужен только для первичного запуска этой версии.";
@@ -448,7 +450,7 @@ public class MainActivity extends Activity {
         result.setText("Проверяем Turbo Root Service...");
         new Thread(()->{
             String status=TurboRootClient.call("STATUS");
-            boolean alive=status.contains("uid=0");
+            boolean alive=status.contains("protocol=2") && status.contains("uid=0");
             boolean open=status.contains("port5555=OPEN");
             handler.post(()->{
                 rootState.setText(alive?"Turbo Root Service — root подключён":"Turbo Root Service — требуется восстановление");
