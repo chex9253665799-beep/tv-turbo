@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit;
 public class MainActivity extends Activity {
     private static final int BACK=0xff0B1020, PANEL=0xff192441, WHITE=0xffF5F8FF, SOFT=0xffA6B7DA;
     private TextView result, state, rootState, shizukuState;
+    private final java.util.ArrayList<TextView> remoteButtons = new java.util.ArrayList<>();
+    private ScrollView mainScroll;
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> updateShizukuStatus();
     private final Shizuku.OnBinderDeadListener binderDead = () -> updateShizukuStatus();
     private final Shizuku.OnRequestPermissionResultListener permissionResult =
@@ -42,6 +44,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
         ScrollView scroll=new ScrollView(this);
+        mainScroll=scroll;
+        scroll.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         scroll.setFillViewport(true);
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -50,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo ADB Manager • v0.6",14,SOFT,false);
+        TextView subtitle=label("Turbo ADB Manager • v0.7 — управление пультом",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -78,6 +82,15 @@ public class MainActivity extends Activity {
         add(out,label("Результат",18,WHITE,true),0);
         result=label("Готово к проверке.",14,SOFT,false);add(out,result,10);
         setContentView(scroll);
+        for(int i=0;i<remoteButtons.size();i++){
+            TextView current=remoteButtons.get(i);
+            current.setNextFocusUpId(remoteButtons.get(Math.max(0,i-1)).getId());
+            current.setNextFocusDownId(remoteButtons.get(Math.min(remoteButtons.size()-1,i+1)).getId());
+        }
+        if(!remoteButtons.isEmpty()){
+            TextView first=remoteButtons.get(0);
+            scroll.post(()->first.requestFocus());
+        }
         try {
             Shizuku.addBinderReceivedListenerSticky(binderReceived);
             Shizuku.addBinderDeadListener(binderDead);
@@ -113,7 +126,36 @@ public class MainActivity extends Activity {
         b.setGravity(Gravity.CENTER);b.setPadding(dp(14),dp(13),dp(14),dp(13));
         b.setBackground(primary?accent():background(0xff2A3960,16));
         b.setOnClickListener(v->fn.run());
+        b.setId(View.generateViewId());
         b.setFocusable(true);
+        b.setFocusableInTouchMode(false);
+        b.setOnFocusChangeListener((v,hasFocus)->{
+            GradientDrawable drawable=primary?accent():background(0xff2A3960,16);
+            if(hasFocus){
+                drawable.setStroke(dp(3),0xff79E6FF);
+                b.setScaleX(1.02f);
+                b.setScaleY(1.02f);
+            }else{
+                b.setScaleX(1f);
+                b.setScaleY(1f);
+            }
+            b.setBackground(drawable);
+            if(hasFocus && mainScroll!=null) {
+                mainScroll.post(()->mainScroll.requestChildRectangleOnScreen(
+                    b,new android.graphics.Rect(0,0,b.getWidth(),b.getHeight()),false));
+            }
+        });
+        b.setOnKeyListener((v,key,event)->{
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP &&
+                (key==android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                 key==android.view.KeyEvent.KEYCODE_ENTER ||
+                 key==android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)){
+                v.performClick();
+                return true;
+            }
+            return false;
+        });
+        remoteButtons.add(b);
         add(c,b,12);
     }
     private boolean portOpen(int port){
