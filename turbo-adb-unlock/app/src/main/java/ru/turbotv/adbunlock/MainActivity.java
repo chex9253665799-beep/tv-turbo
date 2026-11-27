@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
                 try{
                     exitCode=process.exitValue();
                     break;
-                }catch(IllegalThreadStateException | IllegalArgumentException stillRunning){
+                }catch(IllegalArgumentException stillRunning){
                     Thread.sleep(200);
                 }
             }
