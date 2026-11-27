@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Диагностика ADB для Android TV • v0.5",14,SOFT,false);
+        TextView subtitle=label("Turbo ADB Manager • v0.6",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         shizukuState=label("Shizuku — проверка не выполнена",16,SOFT,false);
         add(box,shizukuState,12);
         button(content,"Проверить Shizuku",()->updateShizukuStatus(),false);
+        button(content,"Открыть Shizuku (настройка службы)",()->openShizuku(),false);
         button(content,"Запросить разрешение Shizuku",()->requestShizuku(),true);
         button(content,"Проверить уровень полномочий Shizuku",()->checkShizukuUid(),false);
         button(content,"Включить ADB 5555 через Shizuku",()->confirmPort(true),true);
@@ -167,6 +168,18 @@ public class MainActivity extends Activity {
             info.append("Сборка: ").append(android.os.Build.DISPLAY).append("\n");
             handler.post(()->result.setText(info.toString()));
         }).start();
+    }
+    private void openShizuku(){
+        try{
+            Intent intent=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            if(intent==null){
+                result.setText("Shizuku не найден. Для старой прошивки эта служба пока требуется отдельной установкой.");
+                return;
+            }
+            startActivity(intent);
+        }catch(Exception e){
+            result.setText("Не получилось открыть Shizuku: "+e.getClass().getSimpleName());
+        }
     }
     private void updateShizukuStatus(){
         if(shizukuState==null)return;
