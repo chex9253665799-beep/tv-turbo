@@ -49,12 +49,12 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(22),dp(22),dp(22),dp(28));
+        content.setPadding(dp(16),dp(12),dp(16),dp(16));
         content.setBackgroundColor(BACK);
         scroll.addView(content);
-        TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
+        TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.1 — ТВ-пульт",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.2 — исправление связи",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -448,7 +448,15 @@ public class MainActivity extends Activity {
         result.setText("Проверяем Turbo Root Service...");
         new Thread(()->{
             String status=TurboRootClient.call("STATUS");
-            handler.post(()->result.setText("Turbo Root Service: "+status));
+            boolean alive=status.contains("uid=0");
+            boolean open=status.contains("port5555=OPEN");
+            handler.post(()->{
+                rootState.setText(alive?"Turbo Root Service — root подключён":"Turbo Root Service — требуется восстановление");
+                state.setText(open?"ADB 5555 — открыт":alive?"ADB 5555 — закрыт":"ADB 5555 — не проверен");
+                result.setText(alive?"Turbo Root Service: "+status:
+                    "Связь со службой потеряна: "+status+
+                    "\nВыберите «Запустить Turbo Root Service». Если служба остановилась, потребуется первоначальная авторизация root.");
+            });
         }).start();
     }
     private void confirmTurboServicePort(boolean enable){
