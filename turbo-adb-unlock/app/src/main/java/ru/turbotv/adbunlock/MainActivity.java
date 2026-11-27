@@ -381,19 +381,19 @@ public class MainActivity extends Activity {
             boolean directRoot=direct.code==0 && direct.output.contains("uid=0");
             out.append("Root напрямую из APK: ")
                .append(directRoot?"доступен":"нет доступа")
-               .append("\\n").append(direct.output).append("\\n\\n");
+               .append("\n").append(direct.output).append("\n\n");
             if(canManagePort()){
                 // Read-only diagnostics executed through the existing, user-authorized Shizuku service.
                 CommandResult sys=shizukuCommand(
                     "id; getprop ro.secure; getprop ro.debuggable; getprop ro.adb.secure; getprop service.adb.tcp.port; " +
                     "command -v su || true; command -v magisk || true");
-                out.append("Штатные параметры системы (без изменения):\\n")
+                out.append("Штатные параметры системы (без изменения):\n")
                    .append(sys.output.isEmpty()?"Нет ответа":sys.output)
-                   .append("\\nКод команды: ").append(sys.code);
+                   .append("\nКод команды: ").append(sys.code);
             } else {
                 out.append("Shizuku не подключён с root. Доступна только проверка напрямую.");
             }
-            out.append("\\n\\nНаличие root внутри Shizuku не делает другие APK root-приложениями.");
+            out.append("\n\nНаличие root внутри Shizuku не делает другие APK root-приложениями.");
             handler.post(()->result.setText(out.toString()));
         }).start();
     }
