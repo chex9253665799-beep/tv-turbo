@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.0 — собственная служба",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.1 — ТВ-пульт",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -65,29 +65,40 @@ public class MainActivity extends Activity {
         add(box,rootState,12);
         shizukuState=label("Shizuku — проверка не выполнена",16,SOFT,false);
         add(box,shizukuState,12);
-        button(content,"Проверить Shizuku",()->updateShizukuStatus(),false);
-        button(content,"Открыть Shizuku (настройка службы)",()->openShizuku(),false);
-        button(content,"Запросить разрешение Shizuku",()->requestShizuku(),true);
-        button(content,"Проверить уровень полномочий Shizuku",()->checkShizukuUid(),false);
-        button(content,"Включить ADB 5555 через Shizuku",()->confirmPort(true),true);
-        button(content,"Выключить ADB 5555",()->confirmPort(false),false);
-        button(content,"Проверить порт 5555",()->checkPort(),false);
-        button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
-        button(content,"Проверить запуск собственного root",()->probeIndependentRoot(),false);
-        button(content,"Запустить собственный root-процесс",()->startOwnRootProbe(),true);
-        button(content,"Запустить Turbo Root Service",()->startTurboService(),true);
-        button(content,"Статус Turbo Root Service",()->turboServiceStatus(),false);
-        button(content,"Включить ADB через Turbo Root",()->confirmTurboServicePort(true),true);
-        button(content,"Выключить ADB через Turbo Root",()->confirmTurboServicePort(false),false);
-        button(content,"Остановить Turbo Root Service",()->stopTurboService(),false);
-        button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
-        button(content,"Открыть настройки разработчика",()->settings(),false);
-        LinearLayout notes=panel();add(content,notes,20);
-        add(notes,label("Важно",19,WHITE,true),0);
-        add(notes,label("Приложение не выдаёт себе root-права. Управление ADB возможно только если система уже предоставляет root и вы разрешили его использование. Открытый порт 5555 может быть доступен устройствам в той же сети. Не включайте его в недоверенной сети и выключайте после работы.",14,SOFT,false),12);
-        LinearLayout out=panel();add(content,out,16);
-        add(out,label("Результат",18,WHITE,true),0);
-        result=label("Готово к проверке.",14,SOFT,false);add(out,result,10);
+        // Main TV remote screen: most useful controls visible without scrolling.
+        LinearLayout out=panel();add(content,out,18);
+        add(out,label("Результат",19,WHITE,true),0);
+        result=label("Готово. Нажмите OK для проверки состояния.",16,SOFT,false);
+        add(out,result,10);
+
+        button(content,"● Статус Turbo Root и ADB",()->turboServiceStatus(),true);
+        button(content,"▶ Запустить Turbo Root Service",()->startTurboService(),true);
+        button(content,"＋ Включить ADB 5555",()->confirmTurboServicePort(true),true);
+        button(content,"− Выключить ADB 5555",()->confirmTurboServicePort(false),false);
+
+        LinearLayout advanced=new LinearLayout(this);
+        advanced.setOrientation(LinearLayout.VERTICAL);
+        advanced.setVisibility(View.GONE);
+        button(content,"⚙ Дополнительные настройки",()->{
+            boolean show=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(show?View.VISIBLE:View.GONE);
+            result.setText(show?"Открыты дополнительные настройки. Используйте стрелки вниз.":"Дополнительные настройки скрыты.");
+        },false);
+        add(content,advanced,0);
+        button(advanced,"Статус Shizuku",()->updateShizukuStatus(),false);
+        button(advanced,"Открыть приложение Shizuku",()->openShizuku(),false);
+        button(advanced,"Запросить разрешение Shizuku",()->requestShizuku(),false);
+        button(advanced,"Проверить права Shizuku",()->checkShizukuUid(),false);
+        button(advanced,"Включить ADB через Shizuku (резерв)",()->confirmPort(true),false);
+        button(advanced,"Проверить порт 5555",()->checkPort(),false);
+        button(advanced,"Проверить root и прошивку",()->probeIndependentRoot(),false);
+        button(advanced,"Запустить собственный root-процесс (тест)",()->startOwnRootProbe(),false);
+        button(advanced,"Остановить Turbo Root Service",()->stopTurboService(),false);
+        button(advanced,"Информация о прошивке",()->diagnose(),false);
+        button(advanced,"Открыть настройки разработчика",()->settings(),false);
+        LinearLayout notes=panel();add(advanced,notes,16);
+        add(notes,label("Важно",18,WHITE,true),0);
+        add(notes,label("Не удаляйте Shizuku до проверки автозапуска после перезагрузки. Открытый ADB 5555 доступен другим устройствам в сети. Отключайте после использования.",14,SOFT,false),8);
         setContentView(scroll);
         for(int i=0;i<remoteButtons.size();i++){
             TextView current=remoteButtons.get(i);
@@ -129,8 +140,8 @@ public class MainActivity extends Activity {
         c.addView(v,p);
     }
     private void button(LinearLayout c,String s,Runnable fn,boolean primary){
-        TextView b=label(s,17,WHITE,true);
-        b.setGravity(Gravity.CENTER);b.setPadding(dp(14),dp(13),dp(14),dp(13));
+        TextView b=label(s,20,WHITE,true);
+        b.setGravity(Gravity.CENTER);b.setMinHeight(dp(60));b.setPadding(dp(18),dp(17),dp(18),dp(17));
         b.setBackground(primary?accent():background(0xff2A3960,16));
         b.setOnClickListener(v->fn.run());
         b.setId(View.generateViewId());
@@ -163,7 +174,7 @@ public class MainActivity extends Activity {
             return false;
         });
         remoteButtons.add(b);
-        add(c,b,12);
+        add(c,b,14);
     }
     private boolean portOpen(int port){
         try(Socket sock=new Socket()){
