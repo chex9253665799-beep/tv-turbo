@@ -67,8 +67,6 @@ public class MainActivity extends Activity {
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
-        button(content,"Включить ADB по сети — с подтверждением",()->confirmEnable(),true);
-        button(content,"Отключить сетевой ADB",()->confirmDisable(),false);
         button(content,"Открыть настройки разработчика",()->settings(),false);
         LinearLayout notes=panel();add(content,notes,20);
         add(notes,label("Важно",19,WHITE,true),0);
@@ -235,53 +233,6 @@ public class MainActivity extends Activity {
                 rootState.setText(valid?"Root — получен с разрешения системы":"Root — не предоставлен");
                 result.setText(valid?"Root доступен для этого приложения после авторизации.\n"+r.output:
                     "Система не предоставила root приложению.\n"+r.output);
-            });
-        }).start();
-    }
-    private void confirmEnable(){
-        new AlertDialog.Builder(this)
-            .setTitle("Открыть сетевой ADB?")
-            .setMessage("Только при уже имеющемся root-доступе. Порт 5555 может стать доступен другим устройствам вашей сети. Подтвердите только в доверенной домашней сети. После работы обязательно отключите.")
-            .setNegativeButton("Отмена",null)
-            .setPositiveButton("Проверить и включить",(d,w)->enable()).show();
-    }
-    private void enable(){
-        result.setText("Запрос root и включение ADB...");
-        new Thread(()->{
-            CommandResult verify=executeSu("id");
-            if(verify.code!=0 || !verify.output.contains("uid=0")){
-                handler.post(()->result.setText("Root не предоставлен. Порт не изменён.\n"+verify.output));
-                return;
-            }
-            CommandResult r=executeSu("setprop service.adb.tcp.port 5555; stop adbd; start adbd");
-            try{Thread.sleep(1300);}catch(InterruptedException ignored){}
-            boolean open=portOpen(5555);
-            handler.post(()->{
-                state.setText(open?"Порт 5555 — открыт":"Порт 5555 — недоступен");
-                result.setText("Команда выполнена: "+(r.code==0?"код 0":"код "+r.code)+
-                   "\n"+(open?"TCP-порт 5555 открылся. Отключите его после работы.":"Порт не открылся. Возможно, прошивка запрещает изменение службы ADB.")+
-                   (r.output.isEmpty()?"":"\n"+r.output));
-            });
-        }).start();
-    }
-    private void confirmDisable(){
-        new AlertDialog.Builder(this).setTitle("Отключить сетевой ADB?")
-            .setMessage("Сетевой ADB будет отключён, если система разрешает управлять службой через root.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Отключить",(d,w)->disable()).show();
-    }
-    private void disable(){
-        result.setText("Отключаем сетевой ADB...");
-        new Thread(()->{
-            CommandResult verify=executeSu("id");
-            if(verify.code!=0 || !verify.output.contains("uid=0")){
-                handler.post(()->result.setText("Нет root: управление ADB недоступно.\n"+verify.output));return;
-            }
-            CommandResult r=executeSu("setprop service.adb.tcp.port -1; stop adbd; start adbd");
-            try{Thread.sleep(1100);}catch(InterruptedException ignored){}
-            boolean open=portOpen(5555);
-            handler.post(()->{
-                state.setText(open?"Порт 5555 всё ещё открыт":"Порт 5555 закрыт");
-                result.setText(open?"Порт остался открыт. Проверьте настройки прошивки.":"Порт 5555 закрыт."+ (r.code!=0?"\nКод команды: "+r.code:""));
             });
         }).start();
     }
