@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
         button(content,"Проверить Shizuku",()->updateShizukuStatus(),false);
         button(content,"Запросить разрешение Shizuku",()->requestShizuku(),true);
         button(content,"Проверить уровень полномочий Shizuku",()->checkShizukuUid(),false);
+        button(content,"Включить ADB 5555 через Shizuku",()->confirmPort(true),true);
+        button(content,"Выключить ADB 5555",()->confirmPort(false),false);
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
@@ -223,6 +225,79 @@ public class MainActivity extends Activity {
             Shizuku.removeRequestPermissionResultListener(permissionResult);
         }catch(Throwable ignored){}
         super.onDestroy();
+    }
+
+    private boolean canManagePort(){
+        try {
+            return Shizuku.pingBinder()
+                && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED
+                && Shizuku.getUid()==0;
+        } catch(Throwable e){ return false; }
+    }
+    private void confirmPort(boolean enable){
+        if(!canManagePort()){
+            result.setText("Shizuku должен быть запущен, разрешён и иметь UID 0 (root).");
+            return;
+        }
+        new AlertDialog.Builder(this)
+          .setTitle(enable?"Включить сетевой ADB 5555?":"Отключить ADB 5555?")
+          .setMessage(enable
+              ?"ADB может стать доступен другим устройствам в вашей сети. Используйте только дома, в доверенной сети, и отключайте после проверки ТВ Турбо."
+              :"Сетевой ADB будет отключён. Это может прервать активные ADB-подключения.")
+          .setNegativeButton("Отмена",null)
+          .setPositiveButton(enable?"Включить":"Отключить",(d,w)->managePort(enable))
+          .show();
+    }
+    private CommandResult shizukuCommand(String script){
+        Process process=null;
+        try {
+            java.lang.reflect.Method method=Shizuku.class.getDeclaredMethod(
+                "newProcess",String[].class,String[].class,String.class);
+            method.setAccessible(true);
+            process=(Process)method.invoke(null,new String[]{"/system/bin/sh","-c",script},null,null);
+            if(!process.waitFor(12,TimeUnit.SECONDS)){
+                process.destroyForcibly();
+                return new CommandResult(-1,"Превышено время ожидания команды.");
+            }
+            StringBuilder out=new StringBuilder();
+            try(BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream()))){
+                String line;
+                while((line=reader.readLine())!=null&&out.length()<1200)out.append(line).append('\n');
+            }
+            try(BufferedReader reader=new BufferedReader(new InputStreamReader(process.getErrorStream()))){
+                String line;
+                while((line=reader.readLine())!=null&&out.length()<1200)out.append(line).append('\n');
+            }
+            return new CommandResult(process.exitValue(),out.toString().trim());
+        }catch(Exception e){
+            Throwable why=(e instanceof java.lang.reflect.InvocationTargetException)
+                ?((java.lang.reflect.InvocationTargetException)e).getTargetException():e;
+            return new CommandResult(-1,why.getClass().getSimpleName()+": "+why.getMessage());
+        }finally {if(process!=null)process.destroy();}
+    }
+    private void managePort(boolean enable){
+        result.setText(enable?"Пытаемся включить ADB...":"Пытаемся отключить ADB...");
+        new Thread(()->{
+            if(!canManagePort()){
+                handler.post(()->result.setText("Не удалось подтвердить root-права Shizuku."));
+                return;
+            }
+            // No arbitrary command input. Make changes only after button confirmation.
+            String script=enable
+                ?"setprop service.adb.tcp.port 5555 && stop adbd && start adbd"
+                :"setprop service.adb.tcp.port -1 && stop adbd && start adbd";
+            CommandResult command=shizukuCommand(script);
+            try{Thread.sleep(1100);}catch(InterruptedException ignored){}
+            boolean open=portOpen(5555);
+            handler.post(()->{
+                state.setText(open?"ADB 127.0.0.1:5555 — TCP порт открыт":"ADB 127.0.0.1:5555 — порт закрыт");
+                result.setText("Результат: "+(enable?"включение":"отключение")
+                    +"\nКод команды: "+command.code
+                    +"\nПорт 5555: "+(open?"открыт (TCP)":"закрыт")
+                    +(command.output.isEmpty()?"":"\n"+command.output)
+                    +"\nЭто проверка TCP-порта, а не полной ADB-авторизации.");
+            });
+        }).start();
     }
     private void checkRoot(){
         result.setText("Проверка root...");
