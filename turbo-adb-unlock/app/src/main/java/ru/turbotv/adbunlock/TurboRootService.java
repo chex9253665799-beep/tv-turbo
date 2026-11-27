@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit;
  * Accepts only connections from the app UID passed at startup.
  */
 public final class TurboRootService {
-    static final String SOCKET_NAME="turbotv_root_manager_v1";
+    static final String SOCKET_NAME="turbotv_root_manager_v2";
+    static final int PROTOCOL_VERSION=2;
     private TurboRootService(){}
 
     private static boolean portOpen(){
@@ -47,7 +48,7 @@ public final class TurboRootService {
     }
     private static String handle(String command){
         if("STATUS".equals(command)){
-            return "uid="+Process.myUid()+" port5555="+(portOpen()?"OPEN":"CLOSED");
+            return "protocol="+PROTOCOL_VERSION+" uid="+Process.myUid()+" port5555="+(portOpen()?"OPEN":"CLOSED");
         }
         if("ENABLE".equals(command)){
             String r=exec("setprop service.adb.tcp.port 5555 && stop adbd && start adbd");
