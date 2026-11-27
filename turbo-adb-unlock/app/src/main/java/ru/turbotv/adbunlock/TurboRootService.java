@@ -1,0 +1,86 @@
+package ru.turbotv.adbunlock;
+
+import android.net.Credentials;
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.os.Process;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.BufferedWriter;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Privileged process launched by Android app_process, not an Android Service.
+ * Does not grant root. Requires an already authorized privileged bootstrap.
+ * Accepts only connections from the app UID passed at startup.
+ */
+public final class TurboRootService {
+    static final String SOCKET_NAME="turbotv_root_manager_v1";
+    private TurboRootService(){}
+
+    private static boolean portOpen(){
+        try(Socket s=new Socket()){
+            s.connect(new InetSocketAddress("127.0.0.1",5555),850);
+            return true;
+        }catch(Exception e){return false;}
+    }
+    private static String exec(String script){
+        java.lang.Process p=null;
+        try{
+            p=new ProcessBuilder("/system/bin/sh","-c",script).redirectErrorStream(true).start();
+            if(!p.waitFor(8,TimeUnit.SECONDS)){
+                p.destroy();
+                return "timeout";
+            }
+            StringBuilder result=new StringBuilder();
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream()))){
+                String line;
+                while((line=r.readLine())!=null && result.length()<500)
+                    result.append(line).append(" ");
+            }
+            return "exit="+p.exitValue()+" "+result.toString().trim();
+        }catch(Exception e){return "error="+e.getClass().getSimpleName();}
+        finally{if(p!=null)p.destroy();}
+    }
+    private static String handle(String command){
+        if("STATUS".equals(command)){
+            return "uid="+Process.myUid()+" port5555="+(portOpen()?"OPEN":"CLOSED");
+        }
+        if("ENABLE".equals(command)){
+            String r=exec("setprop service.adb.tcp.port 5555 && stop adbd && start adbd");
+            return r+" port5555="+(portOpen()?"OPEN":"CLOSED");
+        }
+        if("DISABLE".equals(command)){
+            String r=exec("setprop service.adb.tcp.port -1 && stop adbd && start adbd");
+            return r+" port5555="+(portOpen()?"OPEN":"CLOSED");
+        }
+        if("STOP".equals(command)){return "STOPPED";}
+        return "UNKNOWN_COMMAND";
+    }
+    public static void main(String[] args){
+        if(Process.myUid()!=0){System.err.println("Requires root UID 0");return;}
+        if(args.length!=1){System.err.println("Expected app UID");return;}
+        int allowedUid;
+        try{allowedUid=Integer.parseInt(args[0]);}catch(NumberFormatException e){return;}
+        if(allowedUid<10000 || allowedUid==Process.myUid()){return;}
+        try(LocalServerSocket server=new LocalServerSocket(SOCKET_NAME)){
+            while(true){
+                try(LocalSocket connection=server.accept()){
+                    Credentials credentials=connection.getPeerCredentials();
+                    if(credentials==null||credentials.getUid()!=allowedUid){continue;}
+                    connection.setSoTimeout(6000);
+                    try(BufferedReader in=new BufferedReader(new InputStreamReader(connection.getInputStream()));
+                        BufferedWriter out=new BufferedWriter(new OutputStreamWriter(connection.getOutputStream()))){
+                        String line=in.readLine();
+                        String answer=handle(line);
+                        out.write(answer);out.newLine();out.flush();
+                        if("STOP".equals(line))break;
+                    }
+                }catch(Exception ignored){}
+            }
+        }catch(Exception e){System.err.println("Server error: "+e.getClass().getSimpleName());}
+    }
+}
