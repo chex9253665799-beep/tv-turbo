@@ -1,0 +1,194 @@
+package ru.turbotv.adbunlock;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.concurrent.TimeUnit;
+
+public class MainActivity extends Activity {
+    private static final int BACK=0xff0B1020, PANEL=0xff192441, WHITE=0xffF5F8FF, SOFT=0xffA6B7DA;
+    private TextView result, state, rootState;
+    private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(BACK);
+        getWindow().setNavigationBarColor(BACK);
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(22),dp(22),dp(22),dp(28));
+        content.setBackgroundColor(BACK);
+        scroll.addView(content);
+        TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
+        content.addView(title);
+        TextView subtitle=label("Диагностика ADB для Android TV • v0.1",14,SOFT,false);
+        add(content,subtitle,10);
+        LinearLayout box=panel();
+        add(content,box,22);
+        add(box,label("Состояние приставки",20,WHITE,true),0);
+        state=label("ADB 127.0.0.1:5555 — проверка не выполнена",16,WHITE,false);
+        add(box,state,14);
+        rootState=label("Root — не проверен",16,SOFT,false);
+        add(box,rootState,12);
+        button(content,"Проверить порт 5555",()->checkPort(),false);
+        button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
+        button(content,"Включить ADB по сети — с подтверждением",()->confirmEnable(),true);
+        button(content,"Отключить сетевой ADB",()->confirmDisable(),false);
+        button(content,"Открыть настройки разработчика",()->settings(),false);
+        LinearLayout notes=panel();add(content,notes,20);
+        add(notes,label("Важно",19,WHITE,true),0);
+        add(notes,label("Приложение не выдаёт себе root-права. Управление ADB возможно только если система уже предоставляет root и вы разрешили его использование. Открытый порт 5555 может быть доступен устройствам в той же сети. Не включайте его в недоверенной сети и выключайте после работы.",14,SOFT,false),12);
+        LinearLayout out=panel();add(content,out,16);
+        add(out,label("Результат",18,WHITE,true),0);
+        result=label("Готово к проверке.",14,SOFT,false);add(out,result,10);
+    }
+
+    private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+    private TextView label(String str,int size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(str);t.setTextColor(color);t.setTextSize(size);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return t;
+    }
+    private GradientDrawable background(int color,int r){
+        GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(r));return g;
+    }
+    private GradientDrawable accent(){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff576FFF,0xff7848E7});
+        g.setCornerRadius(dp(16));return g;
+    }
+    private LinearLayout panel(){
+        LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(18),dp(18),dp(18),dp(18));c.setBackground(background(PANEL,18));return c;
+    }
+    private void add(LinearLayout c,View v,int margin){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);
+        c.addView(v,p);
+    }
+    private void button(LinearLayout c,String s,Runnable fn,boolean primary){
+        TextView b=label(s,17,WHITE,true);
+        b.setGravity(Gravity.CENTER);b.setPadding(dp(14),dp(13),dp(14),dp(13));
+        b.setBackground(primary?accent():background(0xff2A3960,16));
+        b.setOnClickListener(v->fn.run());
+        b.setFocusable(true);
+        add(c,b,12);
+    }
+    private boolean portOpen(int port){
+        try(Socket sock=new Socket()){
+            sock.connect(new InetSocketAddress("127.0.0.1",port),1200);
+            return true;
+        }catch(Exception e){return false;}
+    }
+    private void checkPort(){
+        result.setText("Проверяем локальный порт...");
+        new Thread(()->{
+            boolean open=portOpen(5555);
+            handler.post(()->{
+                state.setText(open?"ADB 127.0.0.1:5555 — порт открыт":"ADB 127.0.0.1:5555 — порт закрыт");
+                result.setText(open?"Соединение TCP установлено. Но это не доказывает успешную ADB-авторизацию.":"Подключение отклонено. Пока Turbo TV не сможет использовать 127.0.0.1:5555.");
+            });
+        }).start();
+    }
+    private static class CommandResult {
+        int code;String output;
+        CommandResult(int c,String o){code=c;output=o;}
+    }
+    private CommandResult executeSu(String commands){
+        Process p=null;
+        try{
+            // Only predefined commands, invoked with explicit user interaction; never user-supplied shell commands.
+            p=new ProcessBuilder("su","-c",commands).redirectErrorStream(true).start();
+            if(!p.waitFor(12,TimeUnit.SECONDS)){
+                p.destroyForcibly();return new CommandResult(-1,"Время ожидания root истекло.");
+            }
+            StringBuilder output=new StringBuilder();
+            BufferedReader reader=new BufferedReader(new InputStreamReader(p.getInputStream()));
+            String line;
+            while((line=reader.readLine())!=null&&output.length()<1500)output.append(line).append("\n");
+            return new CommandResult(p.exitValue(),output.toString().trim());
+        }catch(Exception e){
+            return new CommandResult(-1,e.getClass().getSimpleName()+": "+e.getMessage());
+        }finally{if(p!=null)p.destroy();}
+    }
+    private void checkRoot(){
+        result.setText("Проверка root...");
+        new Thread(()->{
+            CommandResult r=executeSu("id");
+            boolean valid=r.code==0&&r.output.contains("uid=0");
+            handler.post(()->{
+                rootState.setText(valid?"Root — получен с разрешения системы":"Root — не предоставлен");
+                result.setText(valid?"Root доступен для этого приложения после авторизации.\n"+r.output:
+                    "Система не предоставила root приложению.\n"+r.output);
+            });
+        }).start();
+    }
+    private void confirmEnable(){
+        new AlertDialog.Builder(this)
+            .setTitle("Открыть сетевой ADB?")
+            .setMessage("Только при уже имеющемся root-доступе. Порт 5555 может стать доступен другим устройствам вашей сети. Подтвердите только в доверенной домашней сети. После работы обязательно отключите.")
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Проверить и включить",(d,w)->enable()).show();
+    }
+    private void enable(){
+        result.setText("Запрос root и включение ADB...");
+        new Thread(()->{
+            CommandResult verify=executeSu("id");
+            if(verify.code!=0 || !verify.output.contains("uid=0")){
+                handler.post(()->result.setText("Root не предоставлен. Порт не изменён.\n"+verify.output));
+                return;
+            }
+            CommandResult r=executeSu("setprop service.adb.tcp.port 5555; stop adbd; start adbd");
+            try{Thread.sleep(1300);}catch(InterruptedException ignored){}
+            boolean open=portOpen(5555);
+            handler.post(()->{
+                state.setText(open?"Порт 5555 — открыт":"Порт 5555 — недоступен");
+                result.setText("Команда выполнена: "+(r.code==0?"код 0":"код "+r.code)+
+                   "\n"+(open?"TCP-порт 5555 открылся. Отключите его после работы.":"Порт не открылся. Возможно, прошивка запрещает изменение службы ADB.")+
+                   (r.output.isEmpty()?"":"\n"+r.output));
+            });
+        }).start();
+    }
+    private void confirmDisable(){
+        new AlertDialog.Builder(this).setTitle("Отключить сетевой ADB?")
+            .setMessage("Сетевой ADB будет отключён, если система разрешает управлять службой через root.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Отключить",(d,w)->disable()).show();
+    }
+    private void disable(){
+        result.setText("Отключаем сетевой ADB...");
+        new Thread(()->{
+            CommandResult verify=executeSu("id");
+            if(verify.code!=0 || !verify.output.contains("uid=0")){
+                handler.post(()->result.setText("Нет root: управление ADB недоступно.\n"+verify.output));return;
+            }
+            CommandResult r=executeSu("setprop service.adb.tcp.port -1; stop adbd; start adbd");
+            try{Thread.sleep(1100);}catch(InterruptedException ignored){}
+            boolean open=portOpen(5555);
+            handler.post(()->{
+                state.setText(open?"Порт 5555 всё ещё открыт":"Порт 5555 закрыт");
+                result.setText(open?"Порт остался открыт. Проверьте настройки прошивки.":"Порт 5555 закрыт."+ (r.code!=0?"\nКод команды: "+r.code:""));
+            });
+        }).start();
+    }
+    private void settings(){
+        try{startActivity(new Intent("android.settings.APPLICATION_DEVELOPMENT_SETTINGS"));}
+        catch(Exception e){
+            try{startActivity(new Intent(Settings.ACTION_SETTINGS));}
+            catch(Exception ex){result.setText("Системные настройки недоступны.");}
+        }
+    }
+}
