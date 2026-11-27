@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
         add(box,rootState,12);
         button(content,"Проверить порт 5555",()->checkPort(),false);
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
+        button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
         button(content,"Включить ADB по сети — с подтверждением",()->confirmEnable(),true);
         button(content,"Отключить сетевой ADB",()->confirmDisable(),false);
         button(content,"Открыть настройки разработчика",()->settings(),false);
@@ -125,6 +126,22 @@ public class MainActivity extends Activity {
         }catch(Exception e){
             return new CommandResult(-1,e.getClass().getSimpleName()+": "+e.getMessage());
         }finally{if(p!=null)p.destroy();}
+    }
+    private void diagnose(){
+        result.setText("Считываем характеристики системы...");
+        new Thread(()->{
+            StringBuilder info = new StringBuilder();
+            info.append("Версия Android (показано): ").append(android.os.Build.VERSION.RELEASE).append("\n");
+            info.append("Реальный API SDK: ").append(android.os.Build.VERSION.SDK_INT).append("\n");
+            info.append("Производитель: ").append(android.os.Build.MANUFACTURER).append("\n");
+            info.append("Модель: ").append(android.os.Build.MODEL).append("\n");
+            info.append("Плата: ").append(android.os.Build.BOARD).append("\n");
+            info.append("Аппаратная платформа: ").append(android.os.Build.HARDWARE).append("\n");
+            info.append("ABI: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)).append("\n");
+            info.append("Ядро: ").append(System.getProperty("os.version", "нет данных")).append("\n");
+            info.append("Сборка: ").append(android.os.Build.DISPLAY).append("\n");
+            handler.post(()->result.setText(info.toString()));
+        }).start();
     }
     private void checkRoot(){
         result.setText("Проверка root...");
