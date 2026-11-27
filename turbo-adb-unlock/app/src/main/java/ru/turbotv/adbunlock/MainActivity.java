@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
         LinearLayout out=panel();add(content,out,16);
         add(out,label("Результат",18,WHITE,true),0);
         result=label("Готово к проверке.",14,SOFT,false);add(out,result,10);
+        setContentView(scroll);
     }
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
