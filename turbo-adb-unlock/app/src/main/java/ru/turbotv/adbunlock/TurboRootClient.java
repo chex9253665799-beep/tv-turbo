@@ -12,7 +12,7 @@ public final class TurboRootClient {
     private TurboRootClient(){}
     public static String call(String command){
         if(!("STATUS".equals(command)||"ENABLE".equals(command)||
-             "DISABLE".equals(command)||"STOP".equals(command))) return "INVALID_COMMAND";
+             "DISABLE".equals(command)||"STOP".equals(command)||"DIAG".equals(command))) return "INVALID_COMMAND";
         try(LocalSocket socket=new LocalSocket()){
             socket.connect(new LocalSocketAddress(TurboRootService.SOCKET_NAME,
                 LocalSocketAddress.Namespace.ABSTRACT));
