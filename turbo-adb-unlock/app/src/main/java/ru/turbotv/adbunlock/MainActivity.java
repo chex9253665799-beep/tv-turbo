@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("◈  TURBO ADB UNLOCK",27,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v0.9 — свой процесс",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.0 — собственная служба",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -75,6 +75,11 @@ public class MainActivity extends Activity {
         button(content,"Проверить root (может появиться запрос)",()->checkRoot(),false);
         button(content,"Проверить запуск собственного root",()->probeIndependentRoot(),false);
         button(content,"Запустить собственный root-процесс",()->startOwnRootProbe(),true);
+        button(content,"Запустить Turbo Root Service",()->startTurboService(),true);
+        button(content,"Статус Turbo Root Service",()->turboServiceStatus(),false);
+        button(content,"Включить ADB через Turbo Root",()->confirmTurboServicePort(true),true);
+        button(content,"Выключить ADB через Turbo Root",()->confirmTurboServicePort(false),false);
+        button(content,"Остановить Turbo Root Service",()->stopTurboService(),false);
         button(content,"Диагностика прошивки и процессора",()->diagnose(),false);
         button(content,"Открыть настройки разработчика",()->settings(),false);
         LinearLayout notes=panel();add(content,notes,20);
@@ -394,6 +399,67 @@ public class MainActivity extends Activity {
                 +(cr.output.isEmpty()?"Ответа нет":cr.output)
                 +"\\n\\nЭто разовая проверка через существующий Shizuku. Автозапуск после перезагрузки пока не реализован.";
             handler.post(()->result.setText(info));
+        }).start();
+    }
+    private void startTurboService(){
+        result.setText("Проверяем собственную службу...");
+        new Thread(()->{
+            String old=TurboRootClient.call("STATUS");
+            if(old.contains("uid=0")){
+                handler.post(()->result.setText("Собственная Turbo Root Service уже работает.\\n"+old));
+                return;
+            }
+            if(!canManagePort()){
+                handler.post(()->result.setText("Для первоначального запуска необходим Shizuku с UID 0. Уже запущенная Turbo Root Service может работать после закрытия Shizuku."));
+                return;
+            }
+            String apk=getApplicationInfo().sourceDir;
+            String quoted="'"+apk.replace("'","'\\''")+"'";
+            int clientUid=android.os.Process.myUid();
+            // Android's app_process inherits UID 0 from the authorized bootstrap.
+            // Redirect inherited descriptors so the bootstrap exits while our service keeps running.
+            String cmd="(CLASSPATH="+quoted+
+                 " /system/bin/app_process /system/bin ru.turbotv.adbunlock.TurboRootService "+
+                 clientUid+" </dev/null >/dev/null 2>&1 &)";
+            CommandResult started=shizukuCommand(cmd);
+            String status="UNAVAILABLE";
+            for(int i=0;i<10;i++){
+                try{Thread.sleep(250);}catch(InterruptedException ignored){}
+                status=TurboRootClient.call("STATUS");
+                if(status.contains("uid=0"))break;
+            }
+            final String response="Служба: "+status+"\\nЗапуск: "+started.code+" "+started.output+
+                 "\\nShizuku нужен только для первичного запуска этой версии.";
+            handler.post(()->result.setText(response));
+        }).start();
+    }
+    private void turboServiceStatus(){
+        result.setText("Проверяем Turbo Root Service...");
+        new Thread(()->{
+            String status=TurboRootClient.call("STATUS");
+            handler.post(()->result.setText("Turbo Root Service: "+status));
+        }).start();
+    }
+    private void confirmTurboServicePort(boolean enable){
+        new AlertDialog.Builder(this)
+          .setTitle(enable?"Включить TCP ADB 5555?":"Отключить TCP ADB 5555?")
+          .setMessage(enable
+            ?"Порт 5555 может быть доступен устройствам вашей домашней сети. Используйте только в доверенной сети."
+            :"Подключения к сетевому ADB могут прерваться.")
+          .setNegativeButton("Отмена",null)
+          .setPositiveButton(enable?"Включить":"Отключить",(d,w)->{
+              result.setText("Выполняется команда через Turbo Root Service...");
+              new Thread(()->{
+                  String response=TurboRootClient.call(enable?"ENABLE":"DISABLE");
+                  handler.post(()->result.setText("Turbo Root Service: "+response));
+              }).start();
+          }).show();
+    }
+    private void stopTurboService(){
+        result.setText("Останавливаем собственную службу...");
+        new Thread(()->{
+            String response=TurboRootClient.call("STOP");
+            handler.post(()->result.setText("Turbo Root Service: "+response));
         }).start();
     }
     private void probeIndependentRoot(){
