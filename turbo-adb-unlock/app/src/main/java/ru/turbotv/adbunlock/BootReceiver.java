@@ -20,12 +20,16 @@ public class BootReceiver extends BroadcastReceiver {
             try{
                 boolean port5555=isPortOpen(5555);
                 boolean port7637=isPortOpen(7637);
-                if(context.getSharedPreferences("turbo_root",Context.MODE_PRIVATE).getBoolean("auto_boot",false)){
-                    String message=tryAutoBoot(context);
-                    if(message!=null)notifyUser(context,port7637,message);
-                }else if(!port5555){
-                    notifyUser(context,port7637,"Автозапуск службы выключен.");
-                }
+                boolean enabled=context.getSharedPreferences("turbo_root",Context.MODE_PRIVATE).getBoolean("auto_boot",false);
+                String message=enabled?tryAutoBoot(context):"Автозапуск службы выключен";
+                String finalMessage=(message==null?"Root-служба и ADB 5555 восстановлены":message);
+                context.getSharedPreferences("turbo_root",Context.MODE_PRIVATE).edit()
+                    .putString("boot_last_time",new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.US).format(new java.util.Date()))
+                    .putString("boot_last_status","5555="+(port5555?"OPEN":"CLOSED")+
+                      ", 7637="+(port7637?"OPEN":"CLOSED")+"; "+finalMessage)
+                    .apply();
+                if(enabled && message!=null)notifyUser(context,port7637,message);
+                else if(!enabled && !port5555)notifyUser(context,port7637,message);
             }finally{pending.finish();}
         }).start();
     }
