@@ -1,0 +1,73 @@
+package ru.turbotv.adbunlock;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Process;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** One-tap, strictly read-only troubleshooting report for Android TV 9. */
+public final class TurboSelfTest {
+    private TurboSelfTest(){}
+    private static final String PREFS="turbo_root";
+    private static boolean isListening(int port) {
+        try(Socket s=new Socket()){
+            s.connect(new InetSocketAddress("127.0.0.1",port),1100);
+            return true;
+        } catch(Exception ignored){return false;}
+    }
+    private static String tidy(String data){
+        if(data==null)return "(no response)";
+        String value=data.replace('\r',' ').replace('\n',' ').trim();
+        return value.length()>200?value.substring(0,200)+"…":value;
+    }
+    private static void add(StringBuilder b,String title,String value){
+        b.append(title).append(": ").append(tidy(value)).append('\n');
+    }
+    public static String run(Context context){
+        StringBuilder b=new StringBuilder();
+        b.append("TURBO ROOT — ОТЧЁТ ДИАГНОСТИКИ\n");
+        b.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(new Date())).append('\n');
+        add(b,"Android API",String.valueOf(Build.VERSION.SDK_INT));
+        add(b,"Аппаратная платформа",Build.HARDWARE);
+        add(b,"UID приложения",String.valueOf(Process.myUid()));
+        SharedPreferences p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        add(b,"Автозапуск включён",p.getBoolean("auto_boot",false)?"ДА":"НЕТ");
+        add(b,"Получено событие загрузки",p.getString("boot_last_status","нет записи"));
+        add(b,"Дата события загрузки",p.getString("boot_last_time","нет записи"));
+        add(b,"TCP 5555",isListening(5555)?"ОТКРЫТ":"ЗАКРЫТ");
+        add(b,"TCP 7637",isListening(7637)?"ОТКРЫТ":"ЗАКРЫТ");
+        String service=TurboRootClient.call("STATUS");
+        add(b,"Наша служба",service);
+        if(service.contains("protocol=4") && service.contains("uid=0")){
+            add(b,"Root-сервер", "РАБОТАЕТ С UID 0");
+            add(b,"SELinux и свойства",TurboRootClient.call("DIAG"));
+        }else{
+            add(b,"Root-сервер","НЕТ ДОСТУПНОЙ СЛУЖБЫ; это не означает отсутствия root у ADB");
+        }
+        try(LocalAdbClient adb=new LocalAdbClient(7637)){
+            String connection=adb.connect();
+            add(b,"ADB 7637 handshake",connection);
+            if(connection.startsWith("CONNECTED")){
+                add(b,"ADB shell UID",adb.shell("id -u"));
+                add(b,"ADB shell SELinux",adb.shell("id -Z"));
+                add(b,"ro.secure",adb.shell("getprop ro.secure"));
+                add(b,"ro.debuggable",adb.shell("getprop ro.debuggable"));
+                add(b,"ro.adb.secure",adb.shell("getprop ro.adb.secure"));
+                add(b,"persist.adb.tcp.port",adb.shell("getprop persist.adb.tcp.port"));
+                add(b,"service.adb.tcp.port",adb.shell("getprop service.adb.tcp.port"));
+                add(b,"init.svc.adbd",adb.shell("getprop init.svc.adbd"));
+            }
+        }catch(Exception ex){
+            add(b,"ADB 7637 протокол",ex.getClass().getSimpleName()+": "+ex.getMessage());
+        }
+        b.append("ВАЖНО: проверки только читают состояние. Открытый TCP не доказывает ADB-авторизацию.\n");
+        String report=b.toString();
+        p.edit().putString("last_report",report).apply();
+        return report;
+    }
+}
