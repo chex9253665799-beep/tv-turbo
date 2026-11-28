@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.4 — диагностика",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.5 — проверка загрузки",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         result=label("Готово. Нажмите OK для проверки состояния.",16,SOFT,false);
         add(out,result,10);
 
-        button(content,"● Статус Turbo Root и ADB",()->turboServiceStatus(),true);
+        button(content,"● Проверить службу и оба ADB-порта",()->checkAllStatus(),true);
         button(content,"▶ Запустить Turbo Root Service",()->startTurboService(),true);
         button(content,"＋ Включить ADB 5555",()->confirmTurboServicePort(true),true);
         button(content,"− Выключить ADB 5555",()->confirmTurboServicePort(false),false);
@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
         },false);
         add(content,advanced,0);
         button(advanced,"Диагностика службы и ADB (только чтение)",()->turboRootDiagnostics(),false);
+        button(advanced,"Проверить сохранённый ADB 7637",()->checkSavedPort(),false);
         button(advanced,"Статус Shizuku",()->updateShizukuStatus(),false);
         button(advanced,"Открыть приложение Shizuku",()->openShizuku(),false);
         button(advanced,"Запросить разрешение Shizuku",()->requestShizuku(),false);
@@ -111,7 +112,7 @@ public class MainActivity extends Activity {
             TextView first=remoteButtons.get(0);
             scroll.post(()->first.requestFocus());
         }
-        turboServiceStatus();
+        checkAllStatus();
         try {
             Shizuku.addBinderReceivedListenerSticky(binderReceived);
             Shizuku.addBinderDeadListener(binderDead);
@@ -445,6 +446,35 @@ public class MainActivity extends Activity {
             final String response="Служба: "+status+"\\nЗапуск: "+started.code+" "+started.output+
                  "\\nShizuku нужен только для первичного запуска этой версии.";
             handler.post(()->result.setText(response));
+        }).start();
+    }
+    private void checkAllStatus(){
+        result.setText("Проверяем службу и порты ADB 5555 / 7637...");
+        new Thread(()->{
+            String response=TurboRootClient.call("STATUS");
+            boolean root=response.contains("protocol=3")&&response.contains("uid=0");
+            boolean port5555=portOpen(5555);
+            boolean port7637=portOpen(7637);
+            handler.post(()->{
+                rootState.setText(root?"Turbo Root — подключён, UID 0":"Turbo Root — служба недоступна");
+                state.setText("TCP 5555: "+(port5555?"ОТКРЫТ":"ЗАКРЫТ")+
+                    "  |  TCP 7637: "+(port7637?"ОТКРЫТ":"ЗАКРЫТ"));
+                result.setText("Служба: "+response+
+                    "\n5555: "+(port5555?"порт отвечает":"нет TCP-соединения")+
+                    "\n7637: "+(port7637?"порт отвечает":"нет TCP-соединения")+
+                    "\nДоступность TCP НЕ доказывает ADB-авторизацию или UID 0."+
+                    "\nШтатные системные параметры не менялись.");
+            });
+        }).start();
+    }
+    private void checkSavedPort(){
+        result.setText("Проверка 127.0.0.1:7637...");
+        new Thread(()->{
+            boolean open=portOpen(7637);
+            handler.post(()->result.setText("ADB 7637: "+
+                (open?"TCP-порт доступен. Требуется отдельно проверить авторизацию и UID shell.":
+                      "TCP-порт закрыт либо соединение отклонено.")+
+                "\nПроверка только читает состояние, ничего не переключает."));
         }).start();
     }
     private void turboRootDiagnostics(){
