@@ -80,7 +80,7 @@ public final class TurboRootService {
     public static void main(String[] args){
         stage("MAIN_ENTER");
         if(Process.myUid()!=0){stage("REJECT_NOT_ROOT");return;}
-        if(args.length!=1){stage("REJECT_ARGUMENTS");return;}
+        if(args.length<1 || args.length>2){stage("REJECT_ARGUMENTS");return;}
         int allowedUid;
         try{allowedUid=Integer.parseInt(args[0]);}catch(NumberFormatException e){return;}
         if(allowedUid<10000 || allowedUid==Process.myUid()){stage("REJECT_ALLOWED_UID");return;}
@@ -88,6 +88,10 @@ public final class TurboRootService {
         stage("SOCKET_BIND_START");
         try(LocalServerSocket server=new LocalServerSocket(SOCKET_NAME)){
             stage("SOCKET_READY");
+            if(args.length==2 && "probe".equals(args[1])){
+                stage("SOCKET_PROBE_SUCCESS");
+                return;
+            }
             while(true){
                 try(LocalSocket connection=server.accept()){
                     Credentials credentials=connection.getPeerCredentials();
