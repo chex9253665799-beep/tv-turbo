@@ -1,0 +1,97 @@
+package ru.turbotv.adbunlock;
+
+import android.content.Context;
+import android.os.Process;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Explicit user-triggered diagnostics for an authorized, locally available ADB root.
+ * May start TurboRootService. No system property or firmware changes are made.
+ */
+public final class TurboLaunchDiagnostics {
+    private static final String LOG="/data/local/tmp/turbo_root_start_v24.log";
+    private TurboLaunchDiagnostics(){}
+    private static String shell(String command){
+        return LocalAdbClient.shellOnce(7637,command);
+    }
+    private static String quote(String str){
+        return "'"+str.replace("'","'\\''")+"'";
+    }
+    private static void field(StringBuilder sb,String name,String value){
+        sb.append(name).append(": ").append(value==null?"":value.trim()).append('\n');
+    }
+    public static String run(Context context){
+        StringBuilder report=new StringBuilder("TURBO ROOT — ПОЛНАЯ ОТЛАДКА ЗАПУСКА v2.4\n");
+        report.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(new Date())).append('\n');
+        field(report,"UID приложения",String.valueOf(Process.myUid()));
+        field(report,"Статус службы ДО запуска",TurboRootClient.call("STATUS"));
+        String connection;
+        try(LocalAdbClient adb=new LocalAdbClient(7637)){connection=adb.connect();}
+        catch(Exception e){connection="ERROR "+e.getClass().getSimpleName()+": "+e.getMessage();}
+        field(report,"ADB handshake",connection);
+        if(!connection.startsWith("CONNECTED"))return save(context,report);
+        String uid=shell("id -u").trim();
+        field(report,"ADB UID",uid);
+        field(report,"ADB SELinux",shell("id -Z"));
+        if(!"0".equals(uid)){
+            report.append("СТОП: root UID 0 не подтверждён. Запуск не выполнялся.\n");
+            return save(context,report);
+        }
+        String apk=context.getApplicationInfo().sourceDir;
+        String safeApk=quote(apk);
+        field(report,"APK доступен root",shell("test -r "+safeApk+" && echo YES || echo NO"));
+        String canRead=shell("test -r "+safeApk+" && echo YES || echo NO");
+        if(!"YES".equals(canRead.trim())){
+            report.append("СТОП: приложение недоступно для app_process.\n");
+            return save(context,report);
+        }
+        // Check class loading and stderr independently before starting the long-running daemon.
+        String cp="CLASSPATH="+safeApk+" /system/bin/app_process /system/bin ";
+        String probe=shell(cp+"ru.turbotv.adbunlock.RootProbe 2>&1");
+        field(report,"Тест RootProbe",probe);
+        if(!probe.contains("probe_complete") || !probe.contains("root=true")){
+            report.append("ОШИБКА: RootProbe не подтвердил выполнение нашего кода с UID 0.\n");
+            return save(context,report);
+        }
+        String existing=TurboRootClient.call("STATUS");
+        if(existing.contains("protocol=4")&&existing.contains("uid=0")){
+            report.append("Служба уже работает: повторный запуск не требуется.\n");
+            return save(context,report);
+        }
+        // Root-owned ephemeral log, file mode 0600 via umask 077; no persistent boot modifications.
+        String cmd="(umask 077; : >"+LOG+"; "+
+            cp+"ru.turbotv.adbunlock.TurboRootService "+Process.myUid()+
+            " </dev/null >>"+LOG+" 2>&1 & echo turbo_pid=$!)";
+        field(report,"Команда запуска",shell(cmd));
+        String status="";
+        for(int i=0;i<7;i++){
+            try{Thread.sleep(350);}catch(InterruptedException ignore){Thread.currentThread().interrupt();break;}
+            status=TurboRootClient.call("STATUS");
+            if(status.contains("protocol=4")&&status.contains("uid=0"))break;
+        }
+        field(report,"Состояние службы ПОСЛЕ запуска",status);
+        String log=shell("test -r "+LOG+" && head -c 1300 "+LOG+" || echo LOG_NOT_CREATED");
+        field(report,"stdout/stderr app_process",log);
+        if(!status.contains("protocol=4") || !status.contains("uid=0")){
+            // A small targeted snapshot; do not dump device logs or personal app content.
+            field(report,"Процессы TurboRoot",
+                shell("ps -A | grep -F ru.turbotv.adbunlock.TurboRootService | head -n 3"));
+            field(report,"Последние ошибки запуска",
+                shell("logcat -d -t 200 -v brief 2>/dev/null | grep -E 'AndroidRuntime|ClassNotFoundException|NoClassDefFoundError|TurboRoot|app_process|avc: denied' | tail -n 7"));
+            report.append("ИТОГ: служба не подтвердила запуск. Причину ищите выше в stdout/stderr.\n");
+        }else{
+            report.append("ИТОГ: root-служба запущена без Shizuku.\n");
+        }
+        return save(context,report);
+    }
+    private static String save(Context context,StringBuilder report){
+        String value=report.toString();
+        context.getSharedPreferences("turbo_root",Context.MODE_PRIVATE)
+            .edit().putString("last_report",value).apply();
+        return value;
+    }
+}
