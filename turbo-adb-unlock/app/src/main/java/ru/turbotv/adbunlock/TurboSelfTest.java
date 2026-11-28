@@ -39,7 +39,17 @@ public final class TurboSelfTest {
         add(b,"Автозапуск включён",p.getBoolean("auto_boot",false)?"ДА":"НЕТ");
         add(b,"Получено событие загрузки",p.getString("boot_last_status","нет записи"));
         add(b,"Дата события загрузки",p.getString("boot_last_time","нет записи"));
-        add(b,"TCP 5555",isListening(5555)?"ОТКРЫТ":"ЗАКРЫТ");
+        try{
+            boolean online=rikka.shizuku.Shizuku.pingBinder();
+            add(b,"Shizuku доступен",online?"ДА":"НЕТ");
+            if(online){
+                boolean granted=rikka.shizuku.Shizuku.checkSelfPermission()==android.content.pm.PackageManager.PERMISSION_GRANTED;
+                add(b,"Shizuku разрешение",granted?"ЕСТЬ":"НЕТ");
+                if(granted)add(b,"Shizuku UID",String.valueOf(rikka.shizuku.Shizuku.getUid()));
+            }
+        }catch(Throwable e){add(b,"Shizuku статус","недоступно: "+e.getClass().getSimpleName());}
+        boolean open5555=isListening(5555);
+        add(b,"TCP 5555",open5555?"ОТКРЫТ":"ЗАКРЫТ");
         add(b,"TCP 7637",isListening(7637)?"ОТКРЫТ":"ЗАКРЫТ");
         String service=TurboRootClient.call("STATUS");
         add(b,"Наша служба",service);
@@ -48,6 +58,14 @@ public final class TurboSelfTest {
             add(b,"SELinux и свойства",TurboRootClient.call("DIAG"));
         }else{
             add(b,"Root-сервер","НЕТ ДОСТУПНОЙ СЛУЖБЫ; это не означает отсутствия root у ADB");
+        }
+        if(open5555){
+            try(LocalAdbClient adb5555=new LocalAdbClient(5555)){
+                String handshake=adb5555.connect();
+                add(b,"ADB 5555 handshake",handshake);
+                if(handshake.startsWith("CONNECTED"))
+                    add(b,"ADB 5555 shell UID",adb5555.shell("id -u"));
+            }catch(Exception ex){add(b,"ADB 5555 протокол",ex.getClass().getSimpleName()+": "+ex.getMessage());}
         }
         try(LocalAdbClient adb=new LocalAdbClient(7637)){
             String connection=adb.connect();
