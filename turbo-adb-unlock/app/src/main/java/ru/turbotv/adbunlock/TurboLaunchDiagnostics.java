@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * May start TurboRootService. No system property or firmware changes are made.
  */
 public final class TurboLaunchDiagnostics {
-    private static final String LOG="/data/local/tmp/turbo_root_start_v24.log";
+    private static final String LOG="/data/local/tmp/turbo_root_start_v25.log";
     private TurboLaunchDiagnostics(){}
     private static String shell(String command){
         return LocalAdbClient.shellOnce(7637,command);
@@ -25,7 +25,7 @@ public final class TurboLaunchDiagnostics {
         sb.append(name).append(": ").append(value==null?"":value.trim()).append('\n');
     }
     public static String run(Context context){
-        StringBuilder report=new StringBuilder("TURBO ROOT — ПОЛНАЯ ОТЛАДКА ЗАПУСКА v2.4\n");
+        StringBuilder report=new StringBuilder("TURBO ROOT — ПОЛНАЯ ОТЛАДКА ЗАПУСКА v2.5\n");
         report.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(new Date())).append('\n');
         field(report,"UID приложения",String.valueOf(Process.myUid()));
         field(report,"Статус службы ДО запуска",TurboRootClient.call("STATUS"));
@@ -66,7 +66,11 @@ public final class TurboLaunchDiagnostics {
         String cmd="(umask 077; : >"+LOG+"; "+
             cp+"ru.turbotv.adbunlock.TurboRootService "+Process.myUid()+
             " </dev/null >>"+LOG+" 2>&1 & echo turbo_pid=$!)";
-        field(report,"Команда запуска",shell(cmd));
+        String launch=shell(cmd);
+        field(report,"Команда запуска",launch);
+        Matcher match=Pattern.compile("turbo_pid=(\\d+)").matcher(launch);
+        String pid=match.find()?match.group(1):"";
+        if(!pid.isEmpty())field(report,"PID сразу",shell("kill -0 "+pid+" >/dev/null 2>&1 && echo ALIVE || echo EXITED"));
         String status="";
         for(int i=0;i<7;i++){
             try{Thread.sleep(350);}catch(InterruptedException ignore){Thread.currentThread().interrupt();break;}
@@ -74,14 +78,18 @@ public final class TurboLaunchDiagnostics {
             if(status.contains("protocol=4")&&status.contains("uid=0"))break;
         }
         field(report,"Состояние службы ПОСЛЕ запуска",status);
-        String log=shell("test -r "+LOG+" && head -c 1300 "+LOG+" || echo LOG_NOT_CREATED");
+        if(!pid.isEmpty()){
+            field(report,"PID после попытки связи",shell("kill -0 "+pid+" >/dev/null 2>&1 && echo ALIVE_OR_ZOMBIE || echo EXITED"));
+            field(report,"Состояние процесса",shell("test -r /proc/"+pid+"/status && grep -E '^(Name|State|PPid|Uid):' /proc/"+pid+"/status || echo PROC_GONE"));
+        }
+        String log=shell("test -r "+LOG+" && tail -c 1700 "+LOG+" || echo LOG_NOT_CREATED");
         field(report,"stdout/stderr app_process",log);
         if(!status.contains("protocol=4") || !status.contains("uid=0")){
             // A small targeted snapshot; do not dump device logs or personal app content.
             field(report,"Процессы TurboRoot",
                 shell("ps -A | grep -F ru.turbotv.adbunlock.TurboRootService | head -n 3"));
             field(report,"Последние ошибки запуска",
-                shell("logcat -d -t 200 -v brief 2>/dev/null | grep -E 'AndroidRuntime|ClassNotFoundException|NoClassDefFoundError|TurboRoot|app_process|avc: denied' | tail -n 7"));
+                shell("logcat -d -t 160 -v brief 2>/dev/null | grep -E 'TURBO_STAGE|TurboRootService|AndroidRuntime|FATAL EXCEPTION|avc: denied' | tail -n 8"));
             report.append("ИТОГ: служба не подтвердила запуск. Причину ищите выше в stdout/stderr.\n");
         }else{
             report.append("ИТОГ: root-служба запущена без Shizuku.\n");
