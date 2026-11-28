@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.6 — диагностика соединения",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.7 — локальный ADB",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
         add(out,result,10);
 
         button(content,"● Проверить службу и оба ADB-порта",()->checkAllStatus(),true);
+        button(content,"ADB 7637: проверить авторизацию и UID",()->probeLocalAdb(),false);
         button(content,"▶ Запустить Turbo Root Service",()->startTurboService(),true);
         button(content,"＋ Включить ADB 5555",()->confirmTurboServicePort(true),true);
         button(content,"− Выключить ADB 5555",()->confirmTurboServicePort(false),false);
@@ -416,6 +417,50 @@ public class MainActivity extends Activity {
             handler.post(()->result.setText(info));
         }).start();
     }
+    private void probeLocalAdb(){
+        result.setText("ADB 7637: проверка протокола и UID (без изменений прошивки)...");
+        new Thread(()->{
+            String report;
+            try(LocalAdbClient adb=new LocalAdbClient(7637)){
+                String connection=adb.connect();
+                if(!connection.startsWith("CONNECTED")){
+                    report=connection;
+                }else{
+                    String uid=adb.shell("id -u");
+                    report=connection+"\nADB shell UID: "+uid+
+                        "\nЭто проверка. Команды управления приставкой не выполнялись.";
+                }
+            }catch(Exception error){report="ADB 7637: "+error.getClass().getSimpleName()+": "+error.getMessage();}
+            final String message=report;
+            handler.post(()->result.setText(message));
+        }).start();
+    }
+    private String bootstrapViaLocalAdb(){
+        // Requires an existing ADB session accepted by adbd. Does not bypass authentication.
+        try(LocalAdbClient adb=new LocalAdbClient(7637)){
+            String connection=adb.connect();
+            if(!connection.startsWith("CONNECTED"))
+                return "Автозапуск через ADB 7637 пока недоступен:\n"+connection+
+                    "\nShizuku остаётся резервным способом запуска.";
+            String uid=adb.shell("id -u").trim();
+            if(!"0".equals(uid))
+                return "ADB доступен, но shell UID="+uid+
+                    ". Автозапуск root не выполнялся: нужны UID 0 и разрешённое подключение.";
+            String apk=getApplicationInfo().sourceDir;
+            String quoted="'"+apk.replace("'","'\\''")+"'";
+            String shellCommand="(CLASSPATH="+quoted+
+                " /system/bin/app_process /system/bin ru.turbotv.adbunlock.TurboRootService "+
+                android.os.Process.myUid()+" </dev/null >/dev/null 2>&1 &)";
+            String shellOutput=adb.shell(shellCommand);
+            try{Thread.sleep(600);}catch(InterruptedException ignored){}
+            String status=TurboRootClient.call("STATUS");
+            if(status.contains("protocol=4") && status.contains("uid=0"))
+                return "Собственная служба запущена через локальный ADB 7637 БЕЗ Shizuku.\n"+status;
+            return "ADB 7637 принял команду, но служба не подтвердила запуск.\n"+shellOutput+"\n"+status;
+        }catch(Exception error){
+            return "Ошибка ADB 7637: "+error.getClass().getSimpleName()+": "+error.getMessage();
+        }
+    }
     private void startTurboService(){
         result.setText("Проверяем собственную службу...");
         new Thread(()->{
@@ -425,7 +470,9 @@ public class MainActivity extends Activity {
                 return;
             }
             if(!canManagePort()){
-                handler.post(()->result.setText("Для первоначального запуска необходим авторизованный Shizuku UID 0. Служба после запуска продолжит работу самостоятельно."));
+                String resultAdb=bootstrapViaLocalAdb();
+                handler.post(()->result.setText(resultAdb));
+                handler.post(()->checkAllStatus());
                 return;
             }
             String apk=getApplicationInfo().sourceDir;
