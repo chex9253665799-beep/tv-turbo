@@ -18,16 +18,19 @@ public class BootReceiver extends BroadcastReceiver {
         final PendingResult pending=goAsync();
         new Thread(()->{
             try{
-                boolean open=false;
-                try(Socket socket=new Socket()) {
-                    socket.connect(new InetSocketAddress("127.0.0.1",5555),700);
-                    open=true;
-                }catch(Exception ignored){}
-                if(!open)notifyUser(context);
+                boolean port5555=isPortOpen(5555);
+                boolean port7637=isPortOpen(7637);
+                if(!port5555)notifyUser(context,port7637);
             }finally{pending.finish();}
         }).start();
     }
-    private void notifyUser(Context context){
+    private boolean isPortOpen(int port){
+        try(Socket socket=new Socket()){
+            socket.connect(new InetSocketAddress("127.0.0.1",port),700);
+            return true;
+        }catch(Exception ignored){return false;}
+    }
+    private void notifyUser(Context context,boolean port7637){
         NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
         if(manager==null) return;
         if(Build.VERSION.SDK_INT>=26) {
@@ -43,8 +46,8 @@ public class BootReceiver extends BroadcastReceiver {
         Notification.Builder builder=Build.VERSION.SDK_INT>=26
                 ?new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
         builder.setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("Turbo ADB: порт 5555 закрыт")
-                .setContentText("Откройте приложение и проверьте Shizuku перед подключением ТВ Турбо.")
+                .setContentTitle("Turbo Root: проверьте ADB после запуска")
+                .setContentText(port7637?"Порт 7637 отвечает, но ADB 5555 закрыт. Проверьте службу.":"Порты 5555 и 7637 закрыты. Откройте Turbo Root.")
                 .setContentIntent(click).setAutoCancel(true);
         manager.notify(5555,builder.build());
     }
