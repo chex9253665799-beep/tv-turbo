@@ -1,0 +1,39 @@
+name: Publish Turbo Root Manager v2.6 APK
+on:
+  push:
+    branches:
+      - turbo-adb-unlock-test
+    paths:
+      - '.github/workflows/publish-turbo-root-v2.6.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build APK
+        working-directory: turbo-adb-unlock
+        run: gradle --no-daemon assembleDebug
+      - name: Prepare named APK
+        run: cp turbo-adb-unlock/app/build/outputs/apk/debug/app-debug.apk Turbo-Root-Manager-v2.6.apk
+      - name: Publish direct download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create turbo-root-v2.6 Turbo-Root-Manager-v2.6.apk \
+            --target "$GITHUB_SHA" \
+            --title "Turbo Root Manager v2.6" \
+            --notes "Test APK for Android TV 9. Foreground socket bind and detached daemon diagnostics. Root service and reboot persistence require device testing." \
+            --latest=false
