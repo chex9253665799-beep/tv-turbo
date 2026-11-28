@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.7 — локальный ADB",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.8 — ADB + автозапуск",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
             if(show){advanced.post(()->advanced.requestFocus());}
         },false);
         add(content,advanced,0);
+        button(advanced,"Автозапуск после перезагрузки: ВКЛ / ВЫКЛ",()->toggleBoot(),false);
         button(advanced,"Диагностика службы и ADB (только чтение)",()->turboRootDiagnostics(),false);
         button(advanced,"Проверить сохранённый ADB 7637",()->checkSavedPort(),false);
         button(advanced,"Статус Shizuku",()->updateShizukuStatus(),false);
@@ -416,6 +417,19 @@ public class MainActivity extends Activity {
                 +"\\n\\nЭто разовая проверка через существующий Shizuku. Автозапуск после перезагрузки пока не реализован.";
             handler.post(()->result.setText(info));
         }).start();
+    }
+    private void toggleBoot(){
+        boolean enabled=getSharedPreferences("turbo_root",MODE_PRIVATE).getBoolean("auto_boot",false);
+        new AlertDialog.Builder(this).setTitle(enabled?"Выключить автозапуск?":"Включить автозапуск Turbo Root?")
+            .setMessage(enabled
+                ?"Приложение перестанет пробовать автоматически запускать службу после перезагрузки."
+                :"После перезагрузки приложение попробует использовать уже доступный и авторизованный локальный ADB 7637. Если shell имеет UID 0, будет запущена Turbo Root Service. Это не обходит авторизацию ADB и не включает сетевой порт. Возможность на вашей приставке ещё не подтверждена.")
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton(enabled?"Выключить":"Включить",(d,w)->{
+                getSharedPreferences("turbo_root",MODE_PRIVATE).edit().putBoolean("auto_boot",!enabled).apply();
+                result.setText("Автозапуск после загрузки: "+(!enabled?"ВКЛЮЧЁН":"ВЫКЛЮЧЕН")+
+                    "\nДля проверки используется ADB 7637. Автозапуск root требует, чтобы ADB дал UID 0.");
+            }).show();
     }
     private void probeLocalAdb(){
         result.setText("ADB 7637: проверка протокола и UID (без изменений прошивки)...");
