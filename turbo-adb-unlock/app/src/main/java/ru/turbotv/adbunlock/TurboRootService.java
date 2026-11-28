@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
  * Accepts only connections from the app UID passed at startup.
  */
 public final class TurboRootService {
-    static final String SOCKET_NAME="turbotv_root_manager_v3";
-    static final int PROTOCOL_VERSION=3;
+    static final String SOCKET_NAME="turbotv_root_manager_v4";
+    static final int PROTOCOL_VERSION=4;
     private TurboRootService(){}
 
     private static boolean portOpen(){
@@ -79,10 +79,18 @@ public final class TurboRootService {
         try{allowedUid=Integer.parseInt(args[0]);}catch(NumberFormatException e){return;}
         if(allowedUid<10000 || allowedUid==Process.myUid()){return;}
         try(LocalServerSocket server=new LocalServerSocket(SOCKET_NAME)){
+            System.out.println("TurboRoot v4 listening uid="+Process.myUid()+" pid="+Process.myPid());
             while(true){
                 try(LocalSocket connection=server.accept()){
                     Credentials credentials=connection.getPeerCredentials();
-                    if(credentials==null||credentials.getUid()!=allowedUid){continue;}
+                    if(credentials==null)continue;
+                    if(credentials.getUid()!=allowedUid){
+                        try{
+                            BufferedWriter denied=new BufferedWriter(new OutputStreamWriter(connection.getOutputStream()));
+                            denied.write("DENIED_UID");denied.newLine();denied.flush();
+                        }catch(Exception ignored){}
+                        continue;
+                    }
                     connection.setSoTimeout(6000);
                     try(BufferedReader in=new BufferedReader(new InputStreamReader(connection.getInputStream()));
                         BufferedWriter out=new BufferedWriter(new OutputStreamWriter(connection.getOutputStream()))){
