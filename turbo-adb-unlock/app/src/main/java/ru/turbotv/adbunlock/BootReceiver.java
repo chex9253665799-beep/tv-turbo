@@ -20,9 +20,37 @@ public class BootReceiver extends BroadcastReceiver {
             try{
                 boolean port5555=isPortOpen(5555);
                 boolean port7637=isPortOpen(7637);
-                if(!port5555)notifyUser(context,port7637);
+                if(context.getSharedPreferences("turbo_root",Context.MODE_PRIVATE).getBoolean("auto_boot",false)){
+                    String message=tryAutoBoot(context);
+                    if(message!=null)notifyUser(context,port7637,message);
+                }else if(!port5555){
+                    notifyUser(context,port7637,"Автозапуск службы выключен.");
+                }
             }finally{pending.finish();}
         }).start();
+    }
+    private String tryAutoBoot(Context context){
+        try(LocalAdbClient adb=new LocalAdbClient(7637)){
+            String handshake=adb.connect();
+            if(!handshake.startsWith("CONNECTED"))
+                return "ADB 7637 недоступен для автозапуска: "+handshake;
+            String uid=adb.shell("id -u").trim();
+            if(!"0".equals(uid))
+                return "ADB shell UID="+uid+"; root-служба не запускалась.";
+            String apk=context.getApplicationInfo().sourceDir;
+            String quoted="'"+apk.replace("'","'\\''")+"'";
+            String command="(CLASSPATH="+quoted+
+              " /system/bin/app_process /system/bin ru.turbotv.adbunlock.TurboRootService "+
+              android.os.Process.myUid()+" </dev/null >/dev/null 2>&1 &)";
+            adb.shell(command);
+            // The root service starts asynchronously; do not infer success from ADB command alone.
+            Thread.sleep(450);
+            String state=TurboRootClient.call("STATUS");
+            if(state.contains("protocol=4") && state.contains("uid=0"))return null;
+            return "Автозапуск не подтверждён: "+state;
+        }catch(Exception e){
+            return "Автозапуск не выполнен: "+e.getClass().getSimpleName();
+        }
     }
     private boolean isPortOpen(int port){
         try(Socket socket=new Socket()){
@@ -30,7 +58,7 @@ public class BootReceiver extends BroadcastReceiver {
             return true;
         }catch(Exception ignored){return false;}
     }
-    private void notifyUser(Context context,boolean port7637){
+    private void notifyUser(Context context,boolean port7637,String details){
         NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
         if(manager==null) return;
         if(Build.VERSION.SDK_INT>=26) {
@@ -47,7 +75,7 @@ public class BootReceiver extends BroadcastReceiver {
                 ?new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
         builder.setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle("Turbo Root: проверьте ADB после запуска")
-                .setContentText(port7637?"Порт 7637 отвечает, но ADB 5555 закрыт. Проверьте службу.":"Порты 5555 и 7637 закрыты. Откройте Turbo Root.")
+                .setContentText(details.length()>85?details.substring(0,85):details)
                 .setContentIntent(click).setAutoCancel(true);
         manager.notify(5555,builder.build());
     }
