@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v2.5 — этапы root-службы",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v2.6 — проверка сокета",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
