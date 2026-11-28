@@ -39,6 +39,7 @@ public final class TurboSelfTest {
         add(b,"Автозапуск включён",p.getBoolean("auto_boot",false)?"ДА":"НЕТ");
         add(b,"Получено событие загрузки",p.getString("boot_last_status","нет записи"));
         add(b,"Дата события загрузки",p.getString("boot_last_time","нет записи"));
+        add(b,"Время работы с загрузки (сек)",String.valueOf(android.os.SystemClock.elapsedRealtime()/1000));
         try{
             boolean online=rikka.shizuku.Shizuku.pingBinder();
             add(b,"Shizuku доступен",online?"ДА":"НЕТ");
@@ -64,21 +65,21 @@ public final class TurboSelfTest {
                 String handshake=adb5555.connect();
                 add(b,"ADB 5555 handshake",handshake);
                 if(handshake.startsWith("CONNECTED"))
-                    add(b,"ADB 5555 shell UID",adb5555.shell("id -u"));
+                    add(b,"ADB 5555 shell UID",LocalAdbClient.shellOnce(5555,"id -u"));
             }catch(Exception ex){add(b,"ADB 5555 протокол",ex.getClass().getSimpleName()+": "+ex.getMessage());}
         }
         try(LocalAdbClient adb=new LocalAdbClient(7637)){
             String connection=adb.connect();
             add(b,"ADB 7637 handshake",connection);
             if(connection.startsWith("CONNECTED")){
-                add(b,"ADB shell UID",adb.shell("id -u"));
-                add(b,"ADB shell SELinux",adb.shell("id -Z"));
-                add(b,"ro.secure",adb.shell("getprop ro.secure"));
-                add(b,"ro.debuggable",adb.shell("getprop ro.debuggable"));
-                add(b,"ro.adb.secure",adb.shell("getprop ro.adb.secure"));
-                add(b,"persist.adb.tcp.port",adb.shell("getprop persist.adb.tcp.port"));
-                add(b,"service.adb.tcp.port",adb.shell("getprop service.adb.tcp.port"));
-                add(b,"init.svc.adbd",adb.shell("getprop init.svc.adbd"));
+                add(b,"ADB shell UID",LocalAdbClient.shellOnce(7637,"id -u"));
+                add(b,"ADB shell SELinux",LocalAdbClient.shellOnce(7637,"id -Z"));
+                add(b,"ro.secure",LocalAdbClient.shellOnce(7637,"getprop ro.secure"));
+                add(b,"ro.debuggable",LocalAdbClient.shellOnce(7637,"getprop ro.debuggable"));
+                add(b,"ro.adb.secure",LocalAdbClient.shellOnce(7637,"getprop ro.adb.secure"));
+                add(b,"persist.adb.tcp.port",LocalAdbClient.shellOnce(7637,"getprop persist.adb.tcp.port"));
+                add(b,"service.adb.tcp.port",LocalAdbClient.shellOnce(7637,"getprop service.adb.tcp.port"));
+                add(b,"init.svc.adbd",LocalAdbClient.shellOnce(7637,"getprop init.svc.adbd"));
             }
         }catch(Exception ex){
             add(b,"ADB 7637 протокол",ex.getClass().getSimpleName()+": "+ex.getMessage());
