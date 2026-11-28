@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v2.3 — журнал запуска",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v2.4 — полная отладка",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         result=label("Готово. Нажмите OK для проверки состояния.",16,SOFT,false);
         add(out,result,10);
 
+        button(content,"★ Полная отладка запуска — ВСЕ ОШИБКИ",()->runFullLaunchDebug(),true);
         button(content,"★ Полная диагностика — одна кнопка",()->runFullSelfTest(),true);
         button(content,"Скопировать диагностический отчёт",()->copySelfTest(),false);
         button(content,"● Проверить службу и оба ADB-порта",()->checkAllStatus(),true);
@@ -431,6 +432,23 @@ public class MainActivity extends Activity {
                 getSharedPreferences("turbo_root",MODE_PRIVATE).edit().putBoolean("auto_boot",!enabled).apply();
                 result.setText("Автозапуск после загрузки: "+(!enabled?"ВКЛЮЧЁН":"ВЫКЛЮЧЕН")+
                     "\nДля проверки используется ADB 7637. Автозапуск root требует, чтобы ADB дал UID 0.");
+            }).show();
+    }
+    private void runFullLaunchDebug(){
+        new AlertDialog.Builder(this)
+            .setTitle("Полный тест запуска Turbo Root")
+            .setMessage("Проверит ADB 7637, root, доступность APK и RootProbe. Если разрешённый UID 0 подтверждён, попробует запустить собственную Turbo Root Service и собрать журнал ошибок. Прошивку и настройки ADB не меняет.")
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Запустить тест",(d,w)->{
+                result.setText("Идёт расширенная диагностика запуска и сбор ошибок...");
+                new Thread(()->{
+                    String report;
+                    try{report=TurboLaunchDiagnostics.run(getApplicationContext());}
+                    catch(Throwable error){report="Ошибка запуска диагностики: "+
+                       error.getClass().getSimpleName()+": "+error.getMessage();}
+                    final String finalReport=report;
+                    handler.post(()->result.setText(finalReport));
+                },"turbo-launch-diagnostics").start();
             }).show();
     }
     private void runFullSelfTest(){
