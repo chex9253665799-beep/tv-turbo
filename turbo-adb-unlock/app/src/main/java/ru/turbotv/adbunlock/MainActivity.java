@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v1.5 — проверка загрузки",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v1.6 — диагностика соединения",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -420,12 +420,12 @@ public class MainActivity extends Activity {
         result.setText("Проверяем собственную службу...");
         new Thread(()->{
             String old=TurboRootClient.call("STATUS");
-            if(old.contains("protocol=3") && old.contains("uid=0")){
+            if(old.contains("protocol=4") && old.contains("uid=0")){
                 handler.post(()->result.setText("Собственная Turbo Root Service уже работает.\\n"+old));
                 return;
             }
             if(!canManagePort()){
-                handler.post(()->result.setText("Для первоначального запуска необходим Shizuku с UID 0. Уже запущенная Turbo Root Service может работать после закрытия Shizuku."));
+                handler.post(()->result.setText("Для первоначального запуска необходим авторизованный Shizuku UID 0. Служба после запуска продолжит работу самостоятельно."));
                 return;
             }
             String apk=getApplicationInfo().sourceDir;
@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
             for(int i=0;i<10;i++){
                 try{Thread.sleep(250);}catch(InterruptedException ignored){}
                 status=TurboRootClient.call("STATUS");
-                if(status.contains("protocol=3") && status.contains("uid=0"))break;
+                if(status.contains("protocol=4") && status.contains("uid=0"))break;
             }
             final String response="Служба: "+status+"\\nЗапуск: "+started.code+" "+started.output+
                  "\\nShizuku нужен только для первичного запуска этой версии.";
@@ -452,7 +452,7 @@ public class MainActivity extends Activity {
         result.setText("Проверяем службу и порты ADB 5555 / 7637...");
         new Thread(()->{
             String response=TurboRootClient.call("STATUS");
-            boolean root=response.contains("protocol=3")&&response.contains("uid=0");
+            boolean root=response.contains("protocol=4")&&response.contains("uid=0");
             boolean port5555=portOpen(5555);
             boolean port7637=portOpen(7637);
             handler.post(()->{
@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
         result.setText("Проверяем Turbo Root Service...");
         new Thread(()->{
             String status=TurboRootClient.call("STATUS");
-            boolean alive=status.contains("protocol=3") && status.contains("uid=0");
+            boolean alive=status.contains("protocol=4") && status.contains("uid=0");
             boolean open=status.contains("port5555=OPEN");
             handler.post(()->{
                 rootState.setText(alive?"Turbo Root Service — root подключён":"Turbo Root Service — требуется восстановление");
