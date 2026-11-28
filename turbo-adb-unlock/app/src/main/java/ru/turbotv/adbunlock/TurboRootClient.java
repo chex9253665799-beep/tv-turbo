@@ -26,12 +26,13 @@ public final class TurboRootClient {
             out.newLine();
             out.flush();
             String reply=in.readLine();
-            if(reply==null)return "DISCONNECTED: сервер закрыл соединение (возможно, старый UID приложения)";
+            if(reply==null)return "DISCONNECTED: сервер закрыл соединение; appUid="+android.os.Process.myUid();
+            if("DENIED_UID".equals(reply))return "DENIED_UID: сервер не разрешил UID клиента "+android.os.Process.myUid()+"; нужен новый экземпляр службы.";
             return reply;
         }catch(java.io.IOException e){
             String message=e.getMessage()==null?"":e.getMessage();
             if(message.toLowerCase(java.util.Locale.ROOT).contains("broken pipe"))
-                return "DISCONNECTED: Broken pipe. Сервер отклонил соединение или завершился; требуется проверка UID и перезапуск службы.";
+                return "DISCONNECTED: Broken pipe; appUid="+android.os.Process.myUid()+"; сервер закрыл соединение до ответа.";
             return "UNAVAILABLE: "+e.getClass().getSimpleName()+": "+message;
         }catch(Exception e){return "UNAVAILABLE: "+e.getClass().getSimpleName();}
     }
