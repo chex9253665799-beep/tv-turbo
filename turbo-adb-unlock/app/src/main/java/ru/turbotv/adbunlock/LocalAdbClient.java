@@ -80,6 +80,17 @@ public final class LocalAdbClient implements AutoCloseable {
             return "CONNECTED: ADB handshake принят";
         }catch(Exception e){return "ERROR: "+e.getClass().getSimpleName()+": "+e.getMessage();}
     }
+    /** A fresh ADB connection for every shell call avoids mixing trailing frames
+     * from different ADB streams, which caused shifted diagnostic fields. */
+    public static String shellOnce(int port,String command){
+        try(LocalAdbClient client=new LocalAdbClient(port)){
+            String connected=client.connect();
+            if(!connected.startsWith("CONNECTED"))return connected;
+            return client.shell(command);
+        }catch(Exception error){
+            return "ADB_IO_ERROR: "+error.getClass().getSimpleName()+": "+error.getMessage();
+        }
+    }
     public String shell(String command){
         if(!ready)return "NOT_CONNECTED";
         if(command==null || command.length()>480 || command.indexOf('\n')>=0 || command.indexOf('\r')>=0)
