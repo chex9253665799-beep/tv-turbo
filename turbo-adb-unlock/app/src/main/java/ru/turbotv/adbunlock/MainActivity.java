@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v2.0 — исправление запуска",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v2.1 — полный самотест",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
         result=label("Готово. Нажмите OK для проверки состояния.",16,SOFT,false);
         add(out,result,10);
 
+        button(content,"★ Полная диагностика — одна кнопка",()->runFullSelfTest(),true);
+        button(content,"Скопировать диагностический отчёт",()->copySelfTest(),false);
         button(content,"● Проверить службу и оба ADB-порта",()->checkAllStatus(),true);
         button(content,"ADB 7637: проверить авторизацию и UID",()->probeLocalAdb(),false);
         button(content,"▶ Запустить Turbo Root Service",()->startTurboService(),true);
@@ -430,6 +432,32 @@ public class MainActivity extends Activity {
                 result.setText("Автозапуск после загрузки: "+(!enabled?"ВКЛЮЧЁН":"ВЫКЛЮЧЕН")+
                     "\nДля проверки используется ADB 7637. Автозапуск root требует, чтобы ADB дал UID 0.");
             }).show();
+    }
+    private void runFullSelfTest(){
+        result.setText("Проверяем ADB, root, SELinux, прошивку и историю запуска. Настройки не меняем...");
+        new Thread(()->{
+            String report;
+            try{report=TurboSelfTest.run(getApplicationContext());}
+            catch(Throwable error){report="Ошибка самотеста: "+error.getClass().getSimpleName()+
+                ": "+error.getMessage();}
+            final String finalReport=report;
+            handler.post(()->{
+                result.setText(finalReport);
+                mainScroll.post(()->mainScroll.requestChildRectangleOnScreen(
+                    result,new android.graphics.Rect(0,0,result.getWidth(),Math.min(result.getHeight(),dp(260))),false));
+            });
+        },"turbo-self-test").start();
+    }
+    private void copySelfTest(){
+        String report=getSharedPreferences("turbo_root",MODE_PRIVATE).getString("last_report","");
+        if(report.isEmpty()){
+            result.setText("Сначала нажмите «Полная диагностика — одна кнопка».");
+            return;
+        }
+        android.content.ClipboardManager manager=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if(manager==null){result.setText("Буфер обмена недоступен.");return;}
+        manager.setPrimaryClip(android.content.ClipData.newPlainText("Turbo Root Self-Test",report));
+        result.setText("Отчёт скопирован. Можно вставить его сюда целиком для анализа.");
     }
     private void probeLocalAdb(){
         result.setText("ADB 7637: проверка протокола и UID (без изменений прошивки)...");
