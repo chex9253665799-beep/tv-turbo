@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * May start TurboRootService. No system property or firmware changes are made.
  */
 public final class TurboLaunchDiagnostics {
-    private static final String LOG="/data/local/tmp/turbo_root_start_v25.log";
+    private static final String LOG="/data/local/tmp/turbo_root_start_v26.log";
     private TurboLaunchDiagnostics(){}
     private static String shell(String command){
         return LocalAdbClient.shellOnce(7637,command);
@@ -25,7 +25,7 @@ public final class TurboLaunchDiagnostics {
         sb.append(name).append(": ").append(value==null?"":value.trim()).append('\n');
     }
     public static String run(Context context){
-        StringBuilder report=new StringBuilder("TURBO ROOT — ПОЛНАЯ ОТЛАДКА ЗАПУСКА v2.5\n");
+        StringBuilder report=new StringBuilder("TURBO ROOT — ПОЛНАЯ ОТЛАДКА ЗАПУСКА v2.6\n");
         report.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(new Date())).append('\n');
         field(report,"UID приложения",String.valueOf(Process.myUid()));
         field(report,"Статус службы ДО запуска",TurboRootClient.call("STATUS"));
@@ -57,14 +57,29 @@ public final class TurboLaunchDiagnostics {
             report.append("ОШИБКА: RootProbe не подтвердил выполнение нашего кода с UID 0.\n");
             return save(context,report);
         }
+        // Synchronous foreground execution returns all socket bind / Java failures.
+        String socketProbe=shell(cp+"ru.turbotv.adbunlock.TurboRootService "+Process.myUid()+" probe 2>&1");
+        field(report,"Проверка сокета в переднем плане",socketProbe);
+        if(!socketProbe.contains("SOCKET_PROBE_SUCCESS")){
+            report.append("ИТОГ: ошибка создания серверного сокета или входа в Java. Фоновый запуск пропущен.\\n");
+            return save(context,report);
+        }
+        field(report,"Поддержка setsid",shell("command -v setsid >/dev/null 2>&1 && echo YES || echo NO"));
+        field(report,"Поддержка nohup",shell("command -v nohup >/dev/null 2>&1 && echo YES || echo NO"));
         String existing=TurboRootClient.call("STATUS");
         if(existing.contains("protocol=4")&&existing.contains("uid=0")){
             report.append("Служба уже работает: повторный запуск не требуется.\n");
             return save(context,report);
         }
         // Root-owned ephemeral log, file mode 0600 via umask 077; no persistent boot modifications.
+        // Detach from ADB shell session when a standard utility exists.
+        String setsid=shell("command -v setsid >/dev/null 2>&1 && echo YES || echo NO");
+        String nohup=shell("command -v nohup >/dev/null 2>&1 && echo YES || echo NO");
+        String detach="YES".equals(setsid.trim())?"setsid ":
+                      "YES".equals(nohup.trim())?"nohup ":"";
+        field(report,"Способ запуска",detach.isEmpty()?"обычный background (нет setsid/nohup)":detach.trim());
         String cmd="(umask 077; : >"+LOG+"; "+
-            cp+"ru.turbotv.adbunlock.TurboRootService "+Process.myUid()+
+            detach+cp+"ru.turbotv.adbunlock.TurboRootService "+Process.myUid()+
             " </dev/null >>"+LOG+" 2>&1 & echo turbo_pid=$!)";
         String launch=shell(cmd);
         field(report,"Команда запуска",launch);
@@ -83,7 +98,8 @@ public final class TurboLaunchDiagnostics {
             field(report,"Состояние процесса",shell("test -r /proc/"+pid+"/status && grep -E '^(Name|State|PPid|Uid):' /proc/"+pid+"/status || echo PROC_GONE"));
         }
         String log=shell("test -r "+LOG+" && tail -c 1700 "+LOG+" || echo LOG_NOT_CREATED");
-        field(report,"stdout/stderr app_process",log);
+        field(report,"stdout/stderr сервера",log);
+        field(report,"Есть файл журнала",shell("test -f "+LOG+" && ls -l "+LOG+" || echo NO_LOG_FILE"));
         if(!status.contains("protocol=4") || !status.contains("uid=0")){
             // A small targeted snapshot; do not dump device logs or personal app content.
             field(report,"Процессы TurboRoot",
