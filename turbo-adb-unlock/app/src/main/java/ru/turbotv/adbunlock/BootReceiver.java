@@ -46,7 +46,12 @@ public class BootReceiver extends BroadcastReceiver {
             // The root service starts asynchronously; do not infer success from ADB command alone.
             Thread.sleep(450);
             String state=TurboRootClient.call("STATUS");
-            if(state.contains("protocol=4") && state.contains("uid=0"))return null;
+            if(state.contains("protocol=4") && state.contains("uid=0")){
+                // Explicitly opted-in: make ADB 5555 available for the user's original TV Turbo.
+                String enabled=TurboRootClient.call("ENABLE");
+                if(enabled.contains("port5555=OPEN"))return null;
+                return "Root-служба работает, но ADB 5555 не подтверждён: "+enabled;
+            }
             return "Автозапуск не подтверждён: "+state;
         }catch(Exception e){
             return "Автозапуск не выполнен: "+e.getClass().getSimpleName();
