@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         TextView title=label("TURBO ROOT",25,WHITE,true);
         content.addView(title);
-        TextView subtitle=label("Turbo Root Manager • v2.2 — отладка ADB",14,SOFT,false);
+        TextView subtitle=label("Turbo Root Manager • v2.3 — журнал запуска",14,SOFT,false);
         add(content,subtitle,10);
         LinearLayout box=panel();
         add(content,box,22);
@@ -478,40 +478,52 @@ public class MainActivity extends Activity {
         }).start();
     }
     private String bootstrapViaLocalAdb(){
-        // Only previously authorized local ADB; never tries to bypass authentication.
-        StringBuilder report=new StringBuilder("Проверка самостоятельного запуска через ADB 7637\n");
+        // The device's already authorized local ADB must grant UID 0; no auth bypass.
+        StringBuilder report=new StringBuilder("TURBO ROOT — проверка самостоятельного запуска\n");
+        String connected;
         try(LocalAdbClient adb=new LocalAdbClient(7637)){
-            String connected=adb.connect();
-            report.append("Подключение: ").append(connected).append("\n");
-            if(!connected.startsWith("CONNECTED"))return report.toString();
-        }catch(Exception error){
-            return report.toString()+"Ошибка соединения: "+error.getClass().getSimpleName()+": "+error.getMessage();
-        }
+            connected=adb.connect();
+        }catch(Exception e){connected="ERROR: "+e.getClass().getSimpleName()+": "+e.getMessage();}
+        report.append("ADB 7637: ").append(connected).append('\n');
+        if(!connected.startsWith("CONNECTED"))return report.toString();
         String uid=LocalAdbClient.shellOnce(7637,"id -u").trim();
-        report.append("UID ADB: ").append(uid).append("\n");
-        if(!"0".equals(uid))return report.toString()+"Запуск разрешён только если ADB shell UID 0.";
+        report.append("UID shell: ").append(uid).append('\n');
+        if(!"0".equals(uid))return report.toString()+"Для запуска службы требуется авторизованный root (UID 0).";
         String apk=getApplicationInfo().sourceDir;
         String quoted="'"+apk.replace("'","'\\''")+"'";
         String readable=LocalAdbClient.shellOnce(7637,"test -r "+quoted+" && echo APK_READABLE || echo APK_UNREADABLE");
-        report.append("APK доступен: ").append(readable).append("\n");
-        if(!readable.contains("APK_READABLE"))return report.toString()+"ADB не может прочитать APK приложения.";
+        report.append("Доступность APK: ").append(readable).append('\n');
+        if(!"APK_READABLE".equals(readable.trim()))return report.toString()+"Запуск остановлен: APK недоступен.";
         String command="CLASSPATH="+quoted+
             " /system/bin/app_process /system/bin ru.turbotv.adbunlock.TurboRootService "+
             android.os.Process.myUid();
-        String run="("+command+" </dev/null >/dev/null 2>&1 & echo turbo_pid=$!)";
-        report.append("Запуск app_process…\n");
-        String launch=LocalAdbClient.shellOnce(7637,run);
-        report.append("ADB ответ: ").append(launch).append("\n");
-        String status="нет ответа";
-        for(int i=0;i<8;i++){
-            try{Thread.sleep(300);}catch(InterruptedException ignored){}
+        // Collect stderr/stdout in a private diagnostic file, without changing firmware.
+        String log="/data/local/tmp/turbo_root_start_v23.log";
+        String run="(umask 077; "+command+" </dev/null >"+log+" 2>&1 & echo turbo_pid=$!)";
+        String launched=LocalAdbClient.shellOnce(7637,run);
+        report.append("Старт: ").append(launched).append('\n');
+        String status="UNAVAILABLE";
+        for(int i=0;i<7;i++){
+            try{Thread.sleep(350);}catch(InterruptedException ignored){}
             status=TurboRootClient.call("STATUS");
             if(status.contains("protocol=4")&&status.contains("uid=0"))break;
         }
-        report.append("Состояние службы: ").append(status).append("\n");
-        if(status.contains("protocol=4")&&status.contains("uid=0"))
-            return report.toString()+"УСПЕХ: Turbo Root запущен через локальный ADB без Shizuku.";
-        report.append("Причина требует проверки процесса или SELinux. Служба не подтвердила старт.\n");
+        report.append("Ответ службы: ").append(status).append('\n');
+        if(status.contains("protocol=4")&&status.contains("uid=0")){
+            return report.toString()+"УСПЕХ: Turbo Root запущена без Shizuku.";
+        }
+        String pid="";
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("turbo_pid=(\\d+)").matcher(launched);
+        if(m.find())pid=m.group(1);
+        if(!pid.isEmpty()){
+            String alive=LocalAdbClient.shellOnce(7637,
+                "kill -0 "+pid+" >/dev/null 2>&1 && echo PROCESS_ALIVE || echo PROCESS_EXITED");
+            report.append("PID ").append(pid).append(": ").append(alive).append('\n');
+        }
+        String failure=LocalAdbClient.shellOnce(7637,
+            "test -f "+log+" && (head -c 1200 "+log+") || echo NO_START_LOG");
+        report.append("Журнал app_process:\n").append(failure).append('\n');
+        report.append("Служба не запустилась; журнал покажет возможную причину.");
         return report.toString();
     }
     private void startTurboService(){
