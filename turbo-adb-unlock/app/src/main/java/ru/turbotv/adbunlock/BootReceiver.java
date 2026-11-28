@@ -38,7 +38,7 @@ public class BootReceiver extends BroadcastReceiver {
             String handshake=adb.connect();
             if(!handshake.startsWith("CONNECTED"))
                 return "ADB 7637 недоступен для автозапуска: "+handshake;
-            String uid=adb.shell("id -u").trim();
+            String uid=LocalAdbClient.shellOnce(7637,"id -u").trim();
             if(!"0".equals(uid))
                 return "ADB shell UID="+uid+"; root-служба не запускалась.";
             String apk=context.getApplicationInfo().sourceDir;
@@ -46,7 +46,7 @@ public class BootReceiver extends BroadcastReceiver {
             String command="(CLASSPATH="+quoted+
               " /system/bin/app_process /system/bin ru.turbotv.adbunlock.TurboRootService "+
               android.os.Process.myUid()+" </dev/null >/dev/null 2>&1 &)";
-            adb.shell(command);
+            String commandResult=LocalAdbClient.shellOnce(7637,command);
             // The root service starts asynchronously; do not infer success from ADB command alone.
             Thread.sleep(450);
             String state=TurboRootClient.call("STATUS");
@@ -56,7 +56,7 @@ public class BootReceiver extends BroadcastReceiver {
                 if(enabled.contains("port5555=OPEN"))return null;
                 return "Root-служба работает, но ADB 5555 не подтверждён: "+enabled;
             }
-            return "Автозапуск не подтверждён: "+state;
+            return "ADB: "+commandResult+"; Автозапуск не подтверждён: "+state;
         }catch(Exception e){
             return "Автозапуск не выполнен: "+e.getClass().getSimpleName();
         }
