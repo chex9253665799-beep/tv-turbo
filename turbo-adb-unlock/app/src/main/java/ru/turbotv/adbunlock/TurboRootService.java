@@ -21,6 +21,11 @@ public final class TurboRootService {
     static final String SOCKET_NAME="turbotv_root_manager_v4";
     static final int PROTOCOL_VERSION=4;
     private TurboRootService(){}
+    private static void stage(String name){
+        String message="TURBO_STAGE "+name+" uid="+Process.myUid()+" pid="+Process.myPid();
+        System.err.println(message);
+        try{android.util.Log.i("TurboRootService",message);}catch(Throwable ignored){}
+    }
 
     private static boolean portOpen(){
         try(Socket s=new Socket()){
@@ -73,13 +78,16 @@ public final class TurboRootService {
         return "UNKNOWN_COMMAND";
     }
     public static void main(String[] args){
-        if(Process.myUid()!=0){System.err.println("Requires root UID 0");return;}
-        if(args.length!=1){System.err.println("Expected app UID");return;}
+        stage("MAIN_ENTER");
+        if(Process.myUid()!=0){stage("REJECT_NOT_ROOT");return;}
+        if(args.length!=1){stage("REJECT_ARGUMENTS");return;}
         int allowedUid;
         try{allowedUid=Integer.parseInt(args[0]);}catch(NumberFormatException e){return;}
-        if(allowedUid<10000 || allowedUid==Process.myUid()){return;}
+        if(allowedUid<10000 || allowedUid==Process.myUid()){stage("REJECT_ALLOWED_UID");return;}
+        stage("UID_OK_ALLOWED_"+allowedUid);
+        stage("SOCKET_BIND_START");
         try(LocalServerSocket server=new LocalServerSocket(SOCKET_NAME)){
-            System.out.println("TurboRoot v4 listening uid="+Process.myUid()+" pid="+Process.myPid());
+            stage("SOCKET_READY");
             while(true){
                 try(LocalSocket connection=server.accept()){
                     Credentials credentials=connection.getPeerCredentials();
@@ -101,6 +109,9 @@ public final class TurboRootService {
                     }
                 }catch(Exception ignored){}
             }
-        }catch(Exception e){System.err.println("Server error: "+e.getClass().getSimpleName());}
+        }catch(Throwable e){
+            stage("SERVER_FAILURE_"+e.getClass().getSimpleName());
+            e.printStackTrace(System.err);
+        }finally{stage("MAIN_EXIT");}
     }
 }
